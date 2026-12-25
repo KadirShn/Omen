@@ -21,6 +21,7 @@ function RootLayoutNav() {
       <Stack.Screen name="auth" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="profile" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="history" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="insights" options={{ headerShown: false, animation: 'fade' }} />
     </Stack>
   );
 }

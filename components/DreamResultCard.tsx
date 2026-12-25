@@ -22,6 +22,7 @@ export function DreamResultCard({ result, onReport }: DreamResultCardProps) {
   const [typedText, setTypedText] = useState("");
   const [isImageLoading, setIsImageLoading] = useState(true);
   const [imageFailed, setImageFailed] = useState(false);
+  const [imageAttempt, setImageAttempt] = useState(0);
   
   // Fade in animation for the whole card
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -152,10 +153,11 @@ export function DreamResultCard({ result, onReport }: DreamResultCardProps) {
           {isImageLoading && (
             <View style={styles.imageLoaderContainer}>
               <ActivityIndicator color="#03dac6" size="large" />
-              <Text style={styles.loadingText}>Rüya vizyonu şekilleniyor...</Text>
+              <Text style={styles.loadingText}>Rüya vizyonu şekilleniyor… Bir iki dakika sürebilir.</Text>
             </View>
           )}
           <Image 
+            key={imageAttempt}
             source={{ uri: result.gorsel_url }} 
             style={styles.dreamImage} 
             resizeMode="cover" 
@@ -168,7 +170,21 @@ export function DreamResultCard({ result, onReport }: DreamResultCardProps) {
         </View>
       )}
       {imageFailed && (
-        <Text style={styles.imageError}>Rüya görseli şu anda yüklenemedi.</Text>
+        <View style={styles.imageErrorBox}>
+          <Text style={styles.imageError}>Görsel servisi şu anda yoğun. Yorumun etkilenmedi; görseli yeniden deneyebilirsin.</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Görseli tekrar dene"
+            style={styles.imageRetryButton}
+            onPress={() => {
+              setImageFailed(false);
+              setIsImageLoading(true);
+              setImageAttempt((attempt) => attempt + 1);
+            }}
+          >
+            <Text style={styles.imageRetryText}>Tekrar Dene</Text>
+          </TouchableOpacity>
+        </View>
       )}
 
       {onReport && (
@@ -322,12 +338,15 @@ const styles = StyleSheet.create({
     position: "absolute",
     zIndex: 2,
   },
+  imageErrorBox: { alignItems: "center", gap: 14, paddingVertical: 20 },
   imageError: {
-    color: "rgba(255,255,255,0.55)",
+    color: "rgba(255,255,255,0.65)",
     fontSize: 13,
+    lineHeight: 19,
     textAlign: "center",
-    paddingVertical: 24,
   },
+  imageRetryButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 24, borderRadius: 22, borderWidth: 1, borderColor: "rgba(192,132,252,.5)" },
+  imageRetryText: { color: "#e8dcf8", fontSize: 14, fontWeight: "700" },
   reportButton: {
     alignSelf: "center",
     marginTop: 20,

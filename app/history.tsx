@@ -1,54 +1,36 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocsFromServer, limit, orderBy, query, where } from "firebase/firestore";
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useAuth } from "../context/AuthContext";
 import { db } from "../utils/firebaseConfig";
-
-interface HistoryItem {
-  id: string;
-  dream: string;
-  interpretation: string;
-  primaryEmotion: string;
-  symbolNames: string[];
-  createdAt: string;
-}
+import { DreamRecord, formatDreamDate, toDreamRecord } from "../utils/insights";
 
 export default function HistoryScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const [items, setItems] = useState<HistoryItem[]>([]);
+  const [items, setItems] = useState<DreamRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const loadHistory = useCallback(async () => {
     if (!user) return;
     setLoading(true);
+    setFailed(false);
     try {
-      const snapshot = await getDocs(query(
+      // getDocs would return an empty list instead of failing while offline.
+      const snapshot = await getDocsFromServer(query(
         collection(db, "dream_history"),
         where("uid", "==", user.uid),
         orderBy("createdAt", "desc"),
         limit(100),
       ));
-      setItems(snapshot.docs.map((entry) => {
-        const data = entry.data();
-        const analysis = data.aiAnalysis as {
-          interpretation?: string;
-          primaryEmotion?: string;
-          symbols?: { name?: string }[];
-        } | undefined;
-        return {
-          id: entry.id,
-          dream: String(data.dreamInputText ?? ""),
-          interpretation: String(analysis?.interpretation ?? ""),
-          primaryEmotion: String(analysis?.primaryEmotion ?? ""),
-          symbolNames: (analysis?.symbols ?? []).map((symbol) => String(symbol.name ?? "")).filter(Boolean).slice(0, 3),
-          createdAt: String(data.createdAt ?? ""),
-        };
-      }));
-    } catch {
-      Alert.alert("Geçmiş yüklenemedi", "Firestore birleşik indeksinin yayımlandığından emin olun.");
+      setItems(snapshot.docs.map((entry) => toDreamRecord(entry.id, entry.data())));
+    } catch (error) {
+      console.warn("[History] Dreams could not be loaded", error);
+      setFailed(true);
+      Alert.alert("Geçmiş yüklenemedi", "Bağlantını kontrol edip tekrar dene.");
     } finally {
       setLoading(false);
     }
@@ -56,7 +38,7 @@ export default function HistoryScreen() {
 
   useEffect(() => { loadHistory(); }, [loadHistory]);
 
-  const removeItem = (item: HistoryItem) => {
+  const removeItem = (item: DreamRecord) => {
     Alert.alert("Rüyayı sil", "Bu rüyayı geçmişinden kalıcı olarak silmek istiyor musun?", [
       { text: "Vazgeç", style: "cancel" },
       { text: "Sil", style: "destructive", onPress: async () => {
@@ -78,18 +60,18 @@ export default function HistoryScreen() {
           data={items}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
-          ListEmptyComponent={<Text style={styles.empty}>Henüz kaydedilmiş bir rüyan yok.</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{failed ? "Rüyaların yüklenemedi." : "Henüz kaydedilmiş bir rüyan yok."}</Text>}
           renderItem={({ item }) => (
             <View style={styles.card}>
               <View style={styles.cardHeader}>
-                <Text style={styles.date}>{item.createdAt.slice(0, 10)}</Text>
+                <Text style={styles.date}>{formatDreamDate(item.createdAt)}</Text>
                 <TouchableOpacity accessibilityLabel="Rüyayı sil" onPress={() => removeItem(item)}><Ionicons name="trash-outline" size={19} color="#ff7096" /></TouchableOpacity>
               </View>
               <Text style={styles.dream} numberOfLines={3}>{item.dream}</Text>
-              {(item.primaryEmotion || item.symbolNames.length > 0) && (
+              {(item.primaryEmotion || item.symbols.length > 0) && (
                 <View style={styles.insightRow}>
                   {item.primaryEmotion ? <Text style={styles.insightTag}>{item.primaryEmotion}</Text> : null}
-                  {item.symbolNames.map((symbol) => <Text key={symbol} style={styles.symbolTag}>#{symbol}</Text>)}
+                  {item.symbols.slice(0, 3).map(({ name }, index) => <Text key={index} style={styles.symbolTag}>#{name}</Text>)}
                 </View>
               )}
               <Text style={styles.interpretation} numberOfLines={5}>{item.interpretation}</Text>

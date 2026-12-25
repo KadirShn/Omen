@@ -10,9 +10,11 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test \"utils/*.test.mjs\"",
+    "release": "npm run check && npx eas-cli@latest build --platform android --profile production --auto-submit",
     "validate:env": "node ./scripts/validate-env.mjs",
     "eas-build-pre-install": "node ./scripts/validate-env.mjs",
-    "check": "npm run typecheck && npm run lint && npm --prefix cloudflare-worker run typecheck && npm --prefix cloudflare-worker run test"
+    "check": "npm run typecheck && npm run lint && npm test && npm --prefix cloudflare-worker run typecheck && npm --prefix cloudflare-worker run test"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

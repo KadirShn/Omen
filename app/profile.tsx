@@ -104,6 +104,7 @@ export default function ProfileScreen() {
         </View>
 
         <MenuButton icon="book-outline" label="Rüya Geçmişim" onPress={() => router.push("/history" as Href)} />
+        <MenuButton icon="analytics-outline" label="Rüya İçgörülerim" onPress={() => router.push("/insights" as Href)} />
         <MenuButton icon="shield-checkmark-outline" label="Gizlilik Politikası" onPress={() => Linking.openURL(legalUrls.privacy)} />
         <MenuButton icon="log-out-outline" label="Çıkış Yap" onPress={handleLogout} />
 

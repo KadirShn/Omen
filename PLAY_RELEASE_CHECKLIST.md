@@ -56,6 +56,18 @@ firebase deploy --only firestore:rules,firestore:indexes
 - Data Safety formunda e-posta, User ID, rüya metni, analiz ve uygulama etkileşimlerini değerlendirin.
 - Reklam SDK’sı kaldırıldığı için Advertising ID, reklam konumu ve UMP kaynaklı veri beyanlarını yeni AAB üzerinde tekrar kontrol edin.
 
+### Tek komutla mağazaya gönderme
+
+Bir kez: Play Console'da yayın yetkisi olan bir Google servis hesabının JSON anahtarını `npx eas-cli@latest credentials -p android` ile EAS'a yükleyin. Anahtarı repoya koymayın.
+
+Sonraki her sürümde `app.json` ve `package.json` içindeki `version` değerini artırıp çalıştırın:
+
+```bash
+npm run release
+```
+
+Kontrolleri çalıştırır, paketi EAS'ta derler ve Play'in üretim kanalına gönderir. `versionCode` otomatik artar.
+
 ## 4. V2 smoke testi
 
 - Anonim kullanıcı 1 krediyle başlayabilmeli.

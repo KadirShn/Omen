@@ -38,6 +38,7 @@ Omen, kullanıcıların rüyalarını kaydetmesine, yapay zekâ destekli yorumla
 - Rüyadan esinlenen görsel üretimi ve güvenli görsel proxy'si
 - Önceki rüyayı bağlama ekleyerek devamlılık sağlayan analiz akışı
 - Rüya geçmişini görüntüleme ve kayıtları tek tek silme
+- Rüya içgörüleri: ruh hali grafiği, baskın duygular ve tekrar eden semboller (cihazda hesaplanır, ek AI çağrısı yapmaz)
 - Uygulama içinden hesap ve ilişkili tüm verileri kalıcı olarak silme
 - Uygunsuz veya hatalı AI çıktısını bildirme
 - Sunucu taraflı kredi sistemi, günlük kredi yenilemesi ve hız sınırlama
