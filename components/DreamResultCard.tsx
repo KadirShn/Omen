@@ -71,7 +71,7 @@ export function DreamResultCard({ result, onReport }: DreamResultCardProps) {
         <View style={styles.tagRow}>
           {result.archetypes.map((archetype, i) => (
             <View key={i} style={styles.tag}>
-              <Text style={styles.tagText}>✨ {archetype.toUpperCase()}</Text>
+              <Text style={styles.tagText}>✨ {archetype.toLocaleUpperCase("tr-TR")}</Text>
             </View>
           ))}
         </View>
@@ -81,7 +81,7 @@ export function DreamResultCard({ result, onReport }: DreamResultCardProps) {
       <View style={styles.statsContainer}>
         <View style={styles.emotionBox}>
           <Text style={styles.statLabel}>BASKIN DUYGU</Text>
-          <Text style={styles.emotionText}>{result.primaryEmotion}</Text>
+          <Text style={styles.emotionText}>{result.primaryEmotion.toLocaleUpperCase("tr-TR")}</Text>
         </View>
         <View style={styles.scoreBox}>
           <Text style={styles.statLabel}>RUH HALİ ({result.moodScore}/10)</Text>
@@ -117,25 +117,31 @@ export function DreamResultCard({ result, onReport }: DreamResultCardProps) {
         </View>
       )}
 
-      <View style={styles.insightGrid}>
-        <View style={styles.insightCard}>
-          <Text style={styles.insightIcon}>◌</Text>
-          <Text style={styles.insightLabel}>KENDİNE SOR</Text>
-          <Text selectable style={styles.insightText}>{result.reflectionQuestion}</Text>
+      {(result.reflectionQuestion || result.actionStep) ? (
+        <View style={styles.insightGrid}>
+          {result.reflectionQuestion ? (
+            <View style={styles.insightCard}>
+              <Text style={styles.insightIcon}>◌</Text>
+              <Text style={styles.insightLabel}>KENDİNE SOR</Text>
+              <Text selectable style={styles.insightText}>{result.reflectionQuestion}</Text>
+            </View>
+          ) : null}
+          {result.actionStep ? (
+            <View style={styles.insightCard}>
+              <Text style={styles.insightIcon}>↗</Text>
+              <Text style={styles.insightLabel}>BUGÜN DENE</Text>
+              <Text selectable style={styles.insightText}>{result.actionStep}</Text>
+            </View>
+          ) : null}
         </View>
-        <View style={styles.insightCard}>
-          <Text style={styles.insightIcon}>↗</Text>
-          <Text style={styles.insightLabel}>BUGÜN DENE</Text>
-          <Text selectable style={styles.insightText}>{result.actionStep}</Text>
-        </View>
-      </View>
+      ) : null}
 
-      {result.recurringPattern && (
+      {result.recurringPattern ? (
         <View style={styles.patternCard}>
           <Text style={styles.patternLabel}>ÖRÜNTÜ İZİ</Text>
           <Text selectable style={styles.patternText}>{result.recurringPattern}</Text>
         </View>
-      )}
+      ) : null}
 
       <View style={styles.divider} />
 
@@ -230,7 +236,6 @@ const styles = StyleSheet.create({
     color: "#03dac6", // Cyber neon cyan
     fontSize: 18,
     fontWeight: "800",
-    textTransform: "uppercase",
     letterSpacing: 1,
   },
   progressBarBg: {

@@ -66,15 +66,45 @@ async function apiRequest<T>(
   }
 }
 
-export const analyzeDreamApi = (
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+// The deployed Worker can lag behind the app, so fields added in newer versions
+// may be missing. Firestore also rejects undefined values, so fill every field.
+function normalizeAnalysis(payload: Partial<DreamAnalysis>): DreamAnalysis {
+  const interpretation = text(payload.interpretation);
+  if (!interpretation) throw new ApiError("INVALID_AI_RESPONSE", 502);
+  const moodScore = Number(payload.moodScore);
+
+  return {
+    interpretation,
+    primaryEmotion: text(payload.primaryEmotion),
+    moodScore: Number.isFinite(moodScore) ? moodScore : 0,
+    archetypes: Array.isArray(payload.archetypes)
+      ? payload.archetypes.filter((item) => typeof item === "string")
+      : [],
+    symbols: Array.isArray(payload.symbols)
+      ? payload.symbols
+        .map((symbol) => ({ name: text(symbol?.name), meaning: text(symbol?.meaning) }))
+        .filter((symbol) => symbol.name)
+      : [],
+    reflectionQuestion: text(payload.reflectionQuestion),
+    actionStep: text(payload.actionStep),
+    recurringPattern: text(payload.recurringPattern),
+    gorsel_betimleme: text(payload.gorsel_betimleme),
+    gorsel_url: text(payload.gorsel_url) || undefined,
+    requestId: text(payload.requestId),
+  };
+}
+
+export const analyzeDreamApi = async (
   user: User,
   dream: string,
   previousDream: string,
   focus: AnalysisFocus,
-) => apiRequest<DreamAnalysis>(user, "/analyze", {
+) => normalizeAnalysis(await apiRequest<Partial<DreamAnalysis>>(user, "/analyze", {
   body: { dream, previousDream, focus },
   timeoutMs: 35_000,
-});
+}));
 
 export const claimDailyCredit = (user: User) =>
   apiRequest<CreditStatus>(user, "/credits/daily");

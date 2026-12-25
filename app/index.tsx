@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { DreamResultCard } from "../components/DreamResultCard";
 import { EnergyBar } from "../components/EnergyBar";
 import { MysticLoader } from "../components/MysticLoader";
+import { ReportMenu } from "../components/ReportMenu";
 import { useAuth } from "../context/AuthContext";
 import { useCredits } from "../hooks/useCredits";
 import { AnalysisFocus, analyzeDreamApi, ApiError, DreamAnalysis, reportAiContent } from "../utils/api";
@@ -47,6 +48,7 @@ export default function IndexScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [isCooldown, setIsCooldown] = useState(false);
+  const [isReportMenuOpen, setIsReportMenuOpen] = useState(false);
   const [focus, setFocus] = useState<AnalysisFocus>("general");
 
   useEffect(() => {
@@ -162,24 +164,21 @@ export default function IndexScreen() {
   };
 
   const reportResult = (reason: string) => {
+    setIsReportMenuOpen(false);
     if (!user || !result?.requestId) return;
     reportAiContent(user, result.requestId, reason)
       .then(() => Alert.alert("Teşekkürler", "Bildirimini aldık ve inceleme kuyruğuna ekledik."))
       .catch(() => Alert.alert("Bildirim gönderilemedi", "Bağlantını kontrol edip tekrar dene."));
   };
 
-  const openReportMenu = () => {
-    Alert.alert("AI çıktısını bildir", "Bu çıktıda ne sorun var?", [
-      { text: "Uygunsuz / saldırgan", onPress: () => reportResult("offensive") },
-      { text: "Tehlikeli yönlendirme", onPress: () => reportResult("unsafe") },
-      { text: "Yanıltıcı içerik", onPress: () => reportResult("misleading") },
-      { text: "Vazgeç", style: "cancel" },
-    ]);
-  };
-
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.container}>
       <MysticLoader visible={isLoading} />
+      <ReportMenu
+        visible={isReportMenuOpen}
+        onSelect={reportResult}
+        onClose={() => setIsReportMenuOpen(false)}
+      />
       <StatusBar barStyle="light-content" />
 
       <TouchableOpacity
@@ -299,7 +298,7 @@ export default function IndexScreen() {
           </View>
         )}
 
-        {result && <DreamResultCard result={result} onReport={openReportMenu} />}
+        {result && <DreamResultCard result={result} onReport={() => setIsReportMenuOpen(true)} />}
       </ScrollView>
     </KeyboardAvoidingView>
   );
