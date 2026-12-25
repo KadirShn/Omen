@@ -57,15 +57,20 @@ describe("requireVerifiedEmail", () => {
 });
 
 describe("calculateRefreshedCredits", () => {
-  it("keeps anonymous accounts at one credit without a daily refill", () => {
+  it("gives anonymous accounts no daily refill", () => {
     expect(calculateRefreshedCredits(0, true, false, "2026-08-07", "2026-08-08")).toBe(0);
-    expect(calculateRefreshedCredits(8, true, false, "2026-08-07", "2026-08-08")).toBe(1);
+    expect(calculateRefreshedCredits(1, true, false, "2026-08-07", "2026-08-08")).toBe(1);
   });
 
-  it("refills verified accounts once per UTC day and caps the balance at two", () => {
+  it("refills verified accounts once per UTC day, up to two", () => {
     expect(calculateRefreshedCredits(0, false, false, "2026-08-07", "2026-08-08")).toBe(1);
     expect(calculateRefreshedCredits(1, false, false, "2026-08-08", "2026-08-08")).toBe(1);
-    expect(calculateRefreshedCredits(5, false, false, "2026-08-07", "2026-08-08")).toBe(2);
+    expect(calculateRefreshedCredits(2, false, false, "2026-08-07", "2026-08-08")).toBe(2);
+  });
+
+  it("never takes away credits earned before the cap existed", () => {
+    expect(calculateRefreshedCredits(5, false, false, "2026-08-07", "2026-08-08")).toBe(5);
+    expect(calculateRefreshedCredits(2, true, false, "2026-08-07", "2026-08-08")).toBe(2);
   });
 
   it("does not limit developer accounts", () => {

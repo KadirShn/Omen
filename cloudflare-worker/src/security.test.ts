@@ -267,6 +267,117 @@ describe("image tokens", () => {
   });
 });
 
+describe("dream images", () => {
+  const refused = (seconds?: number) => () =>
+    Response.json({ error: "limit" }, { status: 402, headers: seconds ? { "Retry-After": String(seconds) } : {} });
+  const picture = () => new Response("bytes", { headers: { "Content-Type": "image/jpeg" } });
+
+  // Runs waits instantly but still moves the clock, so deadlines are exercised.
+  async function load(replies: (() => Response)[]) {
+    const waits: number[] = [];
+    let now = Date.now();
+    let requests = 0;
+    const path = `/image/${await encryptImagePrompt("image-secret", "door")}`;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    vi.stubGlobal("setTimeout", (done: () => void, ms: number) => { waits.push(ms); now += ms; queueMicrotask(done); });
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("pollinations") ? Promise.resolve().then(replies[Math.min(requests++, replies.length - 1)]) : fakeFetch(input, init));
+    const result = await call(path, { method: "GET" });
+    return { result, waits, requests };
+  }
+
+  it("waits as long as the service asks, then delivers the picture", async () => {
+    const { result, waits, requests } = await load([refused(42), picture]);
+    expect([result.status, result.text, requests]).toEqual([200, "bytes", 2]);
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeGreaterThanOrEqual(42_000);
+    expect(waits[0]).toBeLessThan(44_000);
+  });
+
+  it("recovers from a dropped connection", async () => {
+    const { result, requests } = await load([() => { throw new Error("offline"); }, picture]);
+    expect([result.status, requests]).toEqual([200, 2]);
+  });
+
+  it("gives up within the time limit without letting the failure be cached", async () => {
+    const { result, waits } = await load([refused(45)]);
+    expect(result.status).toBe(502);
+    expect(result.headers.get("Cache-Control")).toBe("no-store");
+    expect(waits).toHaveLength(2);
+    expect((await load([refused()])).requests).toBe(4);
+    expect((await load([refused(86_400)])).requests).toBe(1);
+  });
+
+  it("does not retry a rejected prompt or pass on something that is not a picture", async () => {
+    expect((await load([() => new Response("no", { status: 400 })])).requests).toBe(1);
+    expect((await load([() => new Response("<html>", { headers: { "Content-Type": "text/html" } })])).result.status).toBe(502);
+  });
+});
+
+describe("ad rewards from version 1.0.1", () => {
+  let keys: CryptoKeyPair;
+  let pem = "";
+  beforeAll(async () => {
+    keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+    const spki = await crypto.subtle.exportKey("spki", keys.publicKey) as ArrayBuffer;
+    pem = `-----BEGIN PUBLIC KEY-----\n${btoa(String.fromCharCode(...new Uint8Array(spki)))}\n-----END PUBLIC KEY-----`;
+  });
+  beforeEach(() => vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes("verifier-keys") ? Promise.resolve(Response.json({ keys: [{ keyId: 7, pem }] })) : fakeFetch(input, init)));
+
+  const der = (raw: Uint8Array) => {
+    const number = (part: Uint8Array) => {
+      const start = part.findIndex((byte) => byte !== 0);
+      const body = [...part.slice(start)];
+      if (body[0] & 0x80) body.unshift(0);
+      return [2, body.length, ...body];
+    };
+    const body = [...number(raw.slice(0, 32)), ...number(raw.slice(32))];
+    return btoa(String.fromCharCode(0x30, body.length, ...body)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  async function reward(transaction: string, uid = "a", data = "omen-energy") {
+    const query = `ad_unit=1&custom_data=${data}&transaction_id=${transaction}&user_id=${uid}`;
+    const raw = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, new TextEncoder().encode(query));
+    return `/admob-ssv?${query}&signature=${der(new Uint8Array(raw as ArrayBuffer))}&key_id=7`;
+  }
+  const send = async (path: string) => (await call(path, { method: "GET" })).status;
+
+  it("pays one credit after two ads, then after three, and keeps it on refresh", async () => {
+    const token = signIn({ uid: "a", email: "a@b.co", emailVerified: true });
+    await call("/credits/daily", { token });
+    for (const id of ["t1", "t2"]) expect(await send(await reward(id))).toBe(200);
+    expect(credits("a")).toBe(3);
+    for (const id of ["t3", "t4"]) await send(await reward(id));
+    expect(credits("a")).toBe(3);
+    await send(await reward("t5"));
+    expect(credits("a")).toBe(4);
+    expect((await call("/credits/daily", { token })).body.credits).toBe(4);
+  });
+
+  it("counts a repeated transaction once", async () => {
+    await call("/credits/daily", { token: signIn({ uid: "a", email: "a@b.co", emailVerified: true }) });
+    const path = await reward("same");
+    for (let index = 0; index < 4; index += 1) expect(await send(path)).toBe(200);
+    expect(credits("a")).toBe(2);
+  });
+
+  it("rejects forged, altered, unsigned and foreign rewards", async () => {
+    const path = await reward("t1");
+    expect(await send(path.replace("user_id=a", "user_id=b"))).toBe(400);
+    expect(await send(path.replace("signature=", "signature=AAAA"))).toBe(400);
+    expect(await send(path.replace("key_id=7", "key_id=8"))).toBe(400);
+    expect(await send("/admob-ssv?user_id=a")).toBe(400);
+    expect(await send(await reward("t2", "a", "other"))).toBe(400);
+    expect(docs.size).toBe(0);
+  });
+
+  it("ignores values appended after the signature", async () => {
+    await send(`${await reward("t1")}&user_id=b`);
+    expect(docs.has("users/a")).toBe(true);
+    expect(docs.has("users/b")).toBe(false);
+  });
+});
+
 describe("account deletion", () => {
   const seed = (count: number) => {
     for (let index = 0; index < count; index += 1) {

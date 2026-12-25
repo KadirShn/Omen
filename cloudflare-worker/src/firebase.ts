@@ -322,7 +322,7 @@ export async function deleteFirebaseAccount(
   // user's data is never erased while the account itself survives.
   if (Date.now() / 1000 - user.authTime > 240) throw new Error("RECENT_LOGIN_REQUIRED");
 
-  for (const collection of ["dream_history", "content_reports"]) {
+  for (const collection of ["dream_history", "content_reports", "ad_reward_events"]) {
     let paths: string[];
     do {
       paths = await queryDocuments(env, collection, "uid", user.uid);
