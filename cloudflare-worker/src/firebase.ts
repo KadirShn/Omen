@@ -27,6 +27,7 @@ export interface AuthenticatedUser {
   email?: string;
   emailVerified: boolean;
   isAnonymous: boolean;
+  authTime: number;
   idToken: string;
 }
 
@@ -107,6 +108,7 @@ function toFirestoreValue(value: unknown): FirestoreValue {
       : { doubleValue: value };
   }
   if (typeof value === "string") return { stringValue: value };
+  if (value instanceof Date) return { timestampValue: value.toISOString() };
   if (Array.isArray(value)) {
     return { arrayValue: { values: value.map(toFirestoreValue) } };
   }
@@ -146,6 +148,7 @@ async function firestoreFetch(
 ): Promise<Response> {
   const token = await getServiceAccessToken(env);
   return fetch(url, {
+    signal: AbortSignal.timeout(8_000),
     ...init,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -184,6 +187,11 @@ export async function writeDocument(
     body: JSON.stringify({ fields: toFirestoreFields(data) }),
   });
   if (response.status === 409 || response.status === 412) return false;
+  if (response.status === 400) {
+    // Firestore's REST API reports a stale updateTime as 400 FAILED_PRECONDITION.
+    const payload = (await response.json().catch(() => ({}))) as { error?: { status?: string } };
+    if (payload.error?.status === "FAILED_PRECONDITION") return false;
+  }
   if (!response.ok) throw new Error("Firestore write failed");
   return true;
 }
@@ -194,7 +202,10 @@ export async function mutateDocument(
   create: Record<string, unknown>,
   mutate: (data: Record<string, unknown>) => Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * 60 * 2 ** attempt));
+    }
     const current = await getDocument(env, path);
     const next = mutate(current?.data ?? create);
     const written = await writeDocument(env, path, next, current?.updateTime);
@@ -215,6 +226,20 @@ export async function createDocument(
 export async function deleteDocument(env: FirebaseEnv, path: string): Promise<void> {
   const response = await firestoreFetch(env, documentUrl(env, path), { method: "DELETE" });
   if (!response.ok && response.status !== 404) throw new Error("Firestore delete failed");
+}
+
+async function deleteDocuments(env: FirebaseEnv, paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  const prefix = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+  const response = await firestoreFetch(
+    env,
+    `https://firestore.googleapis.com/v1/${prefix}:commit`,
+    {
+      method: "POST",
+      body: JSON.stringify({ writes: paths.map((path) => ({ delete: `${prefix}/${path}` })) }),
+    },
+  );
+  if (!response.ok) throw new Error("Firestore delete failed");
 }
 
 export async function queryDocuments(
@@ -247,6 +272,16 @@ export async function queryDocuments(
     .filter((path): path is string => Boolean(path));
 }
 
+// Only call this with a token that accounts:lookup has already accepted.
+function readAuthTime(idToken: string): number {
+  try {
+    const payload = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return Number((JSON.parse(atob(payload)) as { auth_time?: number }).auth_time ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
 export async function authenticateRequest(
   request: Request,
   env: FirebaseEnv,
@@ -259,6 +294,7 @@ export async function authenticateRequest(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(8_000),
       body: JSON.stringify({ idToken }),
     },
   );
@@ -273,6 +309,7 @@ export async function authenticateRequest(
     email: user.email,
     emailVerified: user.emailVerified === true,
     isAnonymous: !user.email,
+    authTime: readAuthTime(idToken),
     idToken,
   };
 }
@@ -281,8 +318,17 @@ export async function deleteFirebaseAccount(
   env: FirebaseEnv,
   user: AuthenticatedUser,
 ): Promise<void> {
-  const historyPaths = await queryDocuments(env, "dream_history", "uid", user.uid);
-  await Promise.all(historyPaths.map((path) => deleteDocument(env, path)));
+  // Firebase refuses to delete accounts after an old sign-in. Check first, so the
+  // user's data is never erased while the account itself survives.
+  if (Date.now() / 1000 - user.authTime > 240) throw new Error("RECENT_LOGIN_REQUIRED");
+
+  for (const collection of ["dream_history", "content_reports"]) {
+    let paths: string[];
+    do {
+      paths = await queryDocuments(env, collection, "uid", user.uid);
+      await deleteDocuments(env, paths);
+    } while (paths.length === 500);
+  }
   await deleteDocument(env, `users/${user.uid}`);
 
   const response = await fetch(

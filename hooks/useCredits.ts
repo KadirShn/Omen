@@ -5,7 +5,7 @@ import { claimDailyCredit } from "../utils/api";
 import { db } from "../utils/firebaseConfig";
 
 export const useCredits = () => {
-  const { user } = useAuth();
+  const { user, isAnonymous, isEmailVerified } = useAuth();
   const [credits, setCredits] = useState<number | null>(null);
   const [isDeveloper, setIsDeveloper] = useState(false);
   const [nextRefreshAt, setNextRefreshAt] = useState<string | null>(null);
@@ -14,7 +14,7 @@ export const useCredits = () => {
     setCredits(null);
     setIsDeveloper(false);
     setNextRefreshAt(null);
-    if (!user || (!user.isAnonymous && !user.emailVerified)) return;
+    if (!user || (!isAnonymous && !isEmailVerified)) return;
 
     claimDailyCredit(user)
       .then((status) => {
@@ -31,7 +31,7 @@ export const useCredits = () => {
       setCredits(Number(data.credits ?? 0));
       setIsDeveloper(data.isDeveloper === true);
     });
-  }, [user]);
+  }, [user, isAnonymous, isEmailVerified]);
 
   return { credits, isDeveloper, nextRefreshAt };
 };

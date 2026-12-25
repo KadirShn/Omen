@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  ScrollView,
   StatusBar,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -193,10 +194,8 @@ export default function AuthScreen() {
         <Ionicons name="arrow-back" size={28} color="#c084fc" />
       </TouchableOpacity>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.content}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.keyboardArea}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.headerContainer}>
           <Text style={styles.title}>{t('auth.title')}</Text>
           <View style={styles.glowUnderline} />
@@ -316,6 +315,7 @@ export default function AuthScreen() {
           )}
         </View>
         )}
+        </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
@@ -344,11 +344,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(192, 132, 252, 0.3)',
   },
-  content: {
+  keyboardArea: {
     flex: 1,
+    zIndex: 10,
+  },
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 32,
-    zIndex: 10,
+    paddingVertical: 24,
   },
   headerContainer: {
     alignItems: 'center',

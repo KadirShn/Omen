@@ -75,7 +75,7 @@ Mobil istemci hiçbir zaman Gemini API anahtarına veya Firebase servis hesabın
 | Kimlik | Firebase Authentication — anonim ve e-posta/şifre |
 | Veri | Cloud Firestore, güvenlik kuralları ve bileşik indeksler |
 | Backend | Cloudflare Workers, TypeScript, Wrangler |
-| Yapay zekâ | Google Gemini (`gemini-2.5-flash`) |
+| Yapay zekâ | Google Gemini (`gemini-3.5-flash-lite`) |
 | Test ve kalite | TypeScript, ESLint, Vitest |
 | Dağıtım | EAS Build, Android App Bundle, Google Play |
 
@@ -85,6 +85,9 @@ Mobil istemci hiçbir zaman Gemini API anahtarına veya Firebase servis hesabın
 - Worker, Firebase ID token'ını her korumalı istekte doğrular.
 - Firestore kuralları kullanıcıyı yalnızca kendisine ait verilere sınırlar.
 - Kredi güncellemeleri sunucu tarafında optimistic concurrency ile gerçekleştirilir.
+- AI çağrıları kullanıcı, ağ ve toplam için günlük sınırlarla korunur; sınırlar `wrangler.toml` içindedir.
+- Rüya geçmişini yalnızca Worker yazar; istemci sadece kendi kayıtlarını okuyup silebilir.
+- Hesap silme, yakın zamanda yapılmış bir oturum açma gerektirir.
 - Görsel bağlantıları tahmin edilmesi zor, süreli token kullanır.
 - Kullanıcı uygulama içinden tekil rüyalarını veya hesabıyla birlikte tüm verilerini silebilir.
 - AI içerikleri şema ve güvenlik kontrollerinden geçirilir; kullanıcılar sonuçları bildirebilir.

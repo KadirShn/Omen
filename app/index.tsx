@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import NetInfo from "@react-native-community/netinfo";
 import * as Haptics from "expo-haptics";
+import { useIsFocused } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import { addDoc, collection, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
@@ -8,7 +9,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -33,9 +33,11 @@ export default function IndexScreen() {
     loading: isAuthLoading,
     authError,
     isAnonymous,
+    isEmailVerified,
     retryAnonymousSignIn,
   } = useAuth();
   const router = useRouter();
+  const isFocused = useIsFocused();
   const { t } = useTranslation();
   const {
     credits,
@@ -52,10 +54,11 @@ export default function IndexScreen() {
   const [focus, setFocus] = useState<AnalysisFocus>("general");
 
   useEffect(() => {
-    if (user && !user.isAnonymous && !user.emailVerified) {
+    // This screen stays mounted under /auth; do not replace that screen mid sign-up.
+    if (isFocused && user && !isAnonymous && !isEmailVerified) {
       router.replace("/auth");
     }
-  }, [router, user]);
+  }, [isFocused, router, user, isAnonymous, isEmailVerified]);
 
   const getPreviousDream = async (uid: string) => {
     try {
@@ -83,6 +86,10 @@ export default function IndexScreen() {
       INVALID_DREAM: "Rüyan 10–3000 karakter arasında olmalı.",
       UNAUTHORIZED: "Oturum doğrulanamadı. Uygulamayı yeniden açıp tekrar dene.",
       EMAIL_NOT_VERIFIED: t("auth.verificationRequired"),
+      DAILY_LIMIT: "Bugünkü analiz sınırına ulaşıldı. Kredin duruyor; yarın tekrar dene.",
+      GUEST_LIMIT: "Bu ağdaki misafir analizleri bugünlük doldu. Hesabını bağlayarak devam edebilirsin.",
+      AI_BUDGET_REACHED: "Bugünkü analiz kapasitesi doldu. Kredin duruyor; yarın tekrar dene.",
+      AI_UNAVAILABLE: "Yorum servisi şu an yanıt vermiyor. Kredin duruyor; biraz sonra tekrar dene.",
       NETWORK_ERROR: "Bağlantı kurulamadı. İnternetini kontrol et.",
     };
     return messages[error.code] ?? t("index.errors.fallback");
@@ -127,7 +134,8 @@ export default function IndexScreen() {
       const analysis = await analyzeDreamApi(user, normalizedDream, previousDream, focus);
       setResult(analysis);
 
-      try {
+      // Older backends do not save the history themselves.
+      if (!analysis.historySaved) try {
         await addDoc(collection(db, "dream_history"), {
           uid: user.uid,
           createdAt: new Date().toISOString(),
@@ -172,7 +180,7 @@ export default function IndexScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.container}>
+    <KeyboardAvoidingView behavior="padding" style={styles.container}>
       <MysticLoader visible={isLoading} />
       <ReportMenu
         visible={isReportMenuOpen}
@@ -185,7 +193,7 @@ export default function IndexScreen() {
         accessibilityLabel="Profil"
         accessibilityRole="button"
         style={styles.profileButton}
-        onPress={() => router.push(user && !user.isAnonymous ? "/profile" : "/auth")}
+        onPress={() => router.push(isAnonymous ? "/auth" : "/profile")}
       >
         <Ionicons name="person-circle-outline" size={38} color="#e8dcf8" />
         {isAnonymous && <View style={styles.notificationDot} />}

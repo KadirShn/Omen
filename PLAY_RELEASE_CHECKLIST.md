@@ -23,13 +23,21 @@ pnpm run deploy
 
 `IMAGE_TOKEN_KEY` en az 32 rastgele karakter olmalıdır.
 
+`wrangler.toml` içindeki `AI_*` değerleri günlük Gemini kullanımını sınırlar. Toplam tavan `AI_DAILY_LIMIT` değeridir; acil durumda `AI_ENABLED = "false"` ile analizleri durdurup yeniden dağıtın.
+
+Gemini tarafında ayrıca:
+
+- Ücretli katmanı kullanın. Ücretsiz katmanda Google, gönderilen rüya metinlerini ürün geliştirmede kullanabilir.
+- Google Cloud'da bütçe uyarısı ve API kotası tanımlayın.
+- Anahtarı yalnızca Generative Language API ile sınırlayın.
+
 Dağıtımdan sonra `/health`, `/privacy` ve `/delete-account` yollarını doğrulayın. Mobil `.env` içindeki `EXPO_PUBLIC_API_URL` değerini dağıtılan Worker URL’sine ayarlayın.
 
 ## 2. Firebase
 
 1. Anonymous ve Email/Password Authentication yöntemlerini etkinleştirin.
 2. Android paket adının `com.kadirshn.omenn` olduğunu doğrulayın.
-3. Kuralları ve indeksi yayımlayın:
+3. Kuralları ve indeksi **Worker dağıtımından sonra** yayımlayın. Yeni kurallar geçmişi yalnızca Worker’ın yazmasına izin verir; eski Worker ile birlikte yayımlanırsa rüyalar geçmişe kaydedilmez. İndeks dosyası `rate_limits` için TTL (otomatik silme) ilkesini de içerir:
 
 ```bash
 firebase deploy --only firestore:rules,firestore:indexes
@@ -55,7 +63,7 @@ firebase deploy --only firestore:rules,firestore:indexes
 - Doğrulanmış hesap en fazla 2 kredi taşımalı ve UTC gün değişiminde 1 kredi yenilenmeli.
 - Üç analiz odağı da farklı ve geçerli sonuç üretmeli.
 - Sembol haritası, düşünme sorusu, küçük adım ve örüntü izi görünmeli.
-- Rüya geçmişi, içerik bildirimi ve hesap silme çalışmalı.
+- Rüya geçmişi, içerik bildirimi ve şifre onaylı hesap silme çalışmalı.
 - Uygulamada reklam, reklam gizlilik menüsü veya reklam ağı isteği bulunmamalı.
 
 ## 5. Son teknik doğrulama

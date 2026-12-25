@@ -26,6 +26,7 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.kadirshn.omenn",
       "versionCode": 2,
+      "allowBackup": false,
       "backgroundColor": "#000000",
       "softwareKeyboardLayoutMode": "resize",
       "blockedPermissions": [

@@ -15,6 +15,7 @@ export interface DreamAnalysis {
   gorsel_betimleme: string;
   gorsel_url?: string;
   requestId: string;
+  historySaved: boolean;
 }
 
 export type AnalysisFocus = "general" | "emotions" | "symbols";
@@ -93,6 +94,7 @@ function normalizeAnalysis(payload: Partial<DreamAnalysis>): DreamAnalysis {
     gorsel_betimleme: text(payload.gorsel_betimleme),
     gorsel_url: text(payload.gorsel_url) || undefined,
     requestId: text(payload.requestId),
+    historySaved: payload.historySaved === true,
   };
 }
 
@@ -103,7 +105,7 @@ export const analyzeDreamApi = async (
   focus: AnalysisFocus,
 ) => normalizeAnalysis(await apiRequest<Partial<DreamAnalysis>>(user, "/analyze", {
   body: { dream, previousDream, focus },
-  timeoutMs: 35_000,
+  timeoutMs: 45_000,
 }));
 
 export const claimDailyCredit = (user: User) =>

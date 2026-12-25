@@ -8,32 +8,15 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId);
 
-      // The client may only bootstrap its own minimal profile. Credits and all
-      // economy fields are updated by the authenticated backend.
-      allow create: if isOwner(userId)
-                    && request.resource.data.keys().hasOnly([
-                      'createdAt', 'credits', 'isDeveloper'
-                    ])
-                    && request.resource.data.isDeveloper == false
-                    && request.resource.data.credits == (
-                      request.auth.token.firebase.sign_in_provider == 'anonymous' ? 1 : 2
-                    );
-
-      allow update, delete: if false;
+      // Profiles and credits are only ever written by the backend.
+      allow write: if false;
     }
 
     match /dream_history/{docId} {
-      allow create: if request.auth != null
-                    && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.keys().hasOnly([
-                      'uid', 'createdAt', 'dreamInputText', 'aiAnalysis',
-                      'imageUrl', 'requestId', 'isThreaded'
-                    ])
-                    && request.resource.data.dreamInputText is string
-                    && request.resource.data.dreamInputText.size() <= 3000;
+      // The backend saves each analysis, so clients cannot fill the database.
+      allow create, update: if false;
       allow read, delete: if request.auth != null
                           && resource.data.uid == request.auth.uid;
-      allow update: if false;
     }
 
     // These collections are private backend data.

@@ -31,6 +31,7 @@ describe("requireVerifiedEmail", () => {
       uid: "anonymous",
       emailVerified: false,
       isAnonymous: true,
+      authTime: 0,
       idToken: "token",
     })).not.toThrow();
     expect(() => requireVerifiedEmail({
@@ -38,6 +39,7 @@ describe("requireVerifiedEmail", () => {
       email: "verified@example.com",
       emailVerified: true,
       isAnonymous: false,
+      authTime: 0,
       idToken: "token",
     })).not.toThrow();
   });
@@ -48,6 +50,7 @@ describe("requireVerifiedEmail", () => {
       email: "unverified@example.com",
       emailVerified: false,
       isAnonymous: false,
+      authTime: 0,
       idToken: "token",
     })).toThrow("EMAIL_NOT_VERIFIED");
   });

@@ -9,7 +9,7 @@ import React, {
 import { auth } from "../utils/firebaseConfig";
 import { FirebaseError } from "firebase/app";
 import {
-  onAuthStateChanged,
+  onIdTokenChanged,
   signInAnonymously,
   signOut,
   User,
@@ -21,6 +21,7 @@ interface AuthContextData {
   isAuthReady: boolean;
   authError: string | null;
   isAnonymous: boolean;
+  isEmailVerified: boolean;
   retryAnonymousSignIn: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -31,6 +32,7 @@ const AuthContext = createContext<AuthContextData>({
   isAuthReady: false,
   authError: null,
   isAnonymous: true,
+  isEmailVerified: false,
   retryAnonymousSignIn: async () => {},
   logout: async () => {},
 });
@@ -46,6 +48,10 @@ const wait = (milliseconds: number) =>
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
+  // Firebase mutates the same User object when an account is linked or verified,
+  // so these flags need their own state to trigger a re-render.
+  const [isAnonymous, setIsAnonymous] = useState(true);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -99,7 +105,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+    const unsubscribe = onIdTokenChanged(auth, (firebaseUser) => {
+      setIsAnonymous(firebaseUser?.isAnonymous ?? true);
+      setIsEmailVerified(firebaseUser?.emailVerified ?? false);
       if (firebaseUser) {
         setUser(firebaseUser);
         setAuthError(null);
@@ -130,7 +138,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         loading, 
         isAuthReady,
         authError,
-        isAnonymous: user?.isAnonymous ?? true,
+        isAnonymous,
+        isEmailVerified,
         retryAnonymousSignIn: prepareAnonymousSession,
         logout
       }}

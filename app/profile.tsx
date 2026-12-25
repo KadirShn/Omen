@@ -3,7 +3,9 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { Href, useRouter } from "expo-router";
 import React, { useState } from "react";
+import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
 import { ActivityIndicator, Alert, Linking, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { DeleteAccountModal } from "../components/DeleteAccountModal";
 import { useAuth } from "../context/AuthContext";
 import { useCredits } from "../hooks/useCredits";
 import { deleteAccountAndData, legalUrls } from "../utils/api";
@@ -13,6 +15,8 @@ export default function ProfileScreen() {
   const { credits } = useCredits();
   const router = useRouter();
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const handleLogout = () => {
     Alert.alert("Çıkış Yap", "Hesabından çıkmak istediğine emin misin?", [
@@ -24,15 +28,33 @@ export default function ProfileScreen() {
     ]);
   };
 
-  const deleteAccount = async () => {
-    if (!user || user.isAnonymous) return;
+  const deleteAccount = async (password: string) => {
+    if (!user?.email) return;
     setIsDeleting(true);
+    setDeleteError("");
+    try {
+      // Firebase only deletes accounts right after a sign-in.
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      setDeleteError(
+        code === "auth/network-request-failed"
+          ? "Bağlantı kurulamadı. İnternetini kontrol et."
+          : code === "auth/too-many-requests"
+            ? "Çok fazla deneme yapıldı. Biraz sonra tekrar dene."
+            : "Şifre hatalı. Tekrar dene.",
+      );
+      setIsDeleting(false);
+      return;
+    }
     try {
       await deleteAccountAndData(user);
+      setIsDeleteModalOpen(false);
       await logout();
       Alert.alert("Hesap silindi", "Hesabın ve rüya geçmişin kalıcı olarak silindi.");
       router.replace("/");
     } catch {
+      setIsDeleteModalOpen(false);
       Alert.alert("Silme tamamlanamadı", "Bağlantını kontrol edip tekrar dene. Sorun sürerse web silme sayfasını kullanabilirsin.");
     } finally {
       setIsDeleting(false);
@@ -47,10 +69,8 @@ export default function ProfileScreen() {
       [
         { text: "Vazgeç", style: "cancel" },
         { text: "Devam Et", style: "destructive", onPress: () => {
-          Alert.alert("Son onay", "Tüm verilerinin kalıcı olarak silinmesini onaylıyor musun?", [
-            { text: "Vazgeç", style: "cancel" },
-            { text: "Kalıcı Olarak Sil", style: "destructive", onPress: deleteAccount },
-          ]);
+          setDeleteError("");
+          setIsDeleteModalOpen(true);
         } },
       ],
     );
@@ -60,6 +80,14 @@ export default function ProfileScreen() {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
       <LinearGradient colors={["#1a0b2e", "#0d0417", "#000"]} style={StyleSheet.absoluteFill} />
+      {isDeleteModalOpen && (
+        <DeleteAccountModal
+          isDeleting={isDeleting}
+          error={deleteError}
+          onConfirm={deleteAccount}
+          onClose={() => setIsDeleteModalOpen(false)}
+        />
+      )}
       <TouchableOpacity accessibilityLabel="Geri" style={styles.backButton} onPress={() => router.back()}>
         <Ionicons name="arrow-back" size={27} color="#c084fc" />
       </TouchableOpacity>
