@@ -18,8 +18,6 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - uses: pnpm/action-setup@v4
-        with:
-          version: 11
       - run: pnpm install --frozen-lockfile
         working-directory: cloudflare-worker
       - run: pnpm run typecheck
