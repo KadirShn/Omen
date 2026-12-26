@@ -31,7 +31,8 @@ export interface AuthenticatedUser {
   idToken: string;
 }
 
-let cachedAccessToken: { token: string; expiresAt: number } | null = null;
+const FIRESTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
+const accessTokens = new Map<string, { token: string; expiresAt: number }>();
 
 const base64Url = (input: Uint8Array | string) => {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
@@ -50,17 +51,16 @@ const privateKeyBytes = (pem: string) => {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 };
 
-async function getServiceAccessToken(env: FirebaseEnv): Promise<string> {
-  if (cachedAccessToken && cachedAccessToken.expiresAt > Date.now() + 60_000) {
-    return cachedAccessToken.token;
-  }
+export async function getServiceAccessToken(env: FirebaseEnv, scope: string): Promise<string> {
+  const cached = accessTokens.get(scope);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
 
   const now = Math.floor(Date.now() / 1000);
   const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = base64Url(
     JSON.stringify({
       iss: env.FIREBASE_CLIENT_EMAIL,
-      scope: "https://www.googleapis.com/auth/datastore",
+      scope,
       aud: "https://oauth2.googleapis.com/token",
       iat: now,
       exp: now + 3600,
@@ -92,10 +92,10 @@ async function getServiceAccessToken(env: FirebaseEnv): Promise<string> {
   if (!response.ok) throw new Error("Firebase service authentication failed");
 
   const data = (await response.json()) as { access_token: string; expires_in: number };
-  cachedAccessToken = {
+  accessTokens.set(scope, {
     token: data.access_token,
     expiresAt: Date.now() + data.expires_in * 1000,
-  };
+  });
   return data.access_token;
 }
 
@@ -138,6 +138,9 @@ function fromFirestoreFields(fields: Record<string, FirestoreValue>): Record<str
   return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, fromFirestoreValue(value)]));
 }
 
+const documentRoot = (env: FirebaseEnv) =>
+  `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+
 const documentUrl = (env: FirebaseEnv, path: string) =>
   `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${path}`;
 
@@ -146,7 +149,7 @@ async function firestoreFetch(
   url: string,
   init: RequestInit = {},
 ): Promise<Response> {
-  const token = await getServiceAccessToken(env);
+  const token = await getServiceAccessToken(env, FIRESTORE_SCOPE);
   return fetch(url, {
     signal: AbortSignal.timeout(8_000),
     ...init,
@@ -172,6 +175,14 @@ export async function getDocument(
   };
 }
 
+async function isStaleWrite(response: Response): Promise<boolean> {
+  if (response.status === 409 || response.status === 412) return true;
+  if (response.status !== 400) return false;
+  // Firestore's REST API reports a stale updateTime as 400 FAILED_PRECONDITION.
+  const payload = (await response.json().catch(() => ({}))) as { error?: { status?: string } };
+  return payload.error?.status === "FAILED_PRECONDITION";
+}
+
 export async function writeDocument(
   env: FirebaseEnv,
   path: string,
@@ -186,14 +197,45 @@ export async function writeDocument(
     method: "PATCH",
     body: JSON.stringify({ fields: toFirestoreFields(data) }),
   });
-  if (response.status === 409 || response.status === 412) return false;
-  if (response.status === 400) {
-    // Firestore's REST API reports a stale updateTime as 400 FAILED_PRECONDITION.
-    const payload = (await response.json().catch(() => ({}))) as { error?: { status?: string } };
-    if (payload.error?.status === "FAILED_PRECONDITION") return false;
-  }
+  if (await isStaleWrite(response)) return false;
   if (!response.ok) throw new Error("Firestore write failed");
   return true;
+}
+
+const waitBeforeAttempt = async (attempt: number) => {
+  if (attempt > 0) {
+    await new Promise((resolve) => setTimeout(resolve, Math.random() * 60 * 2 ** attempt));
+  }
+};
+
+/**
+ * Changes several documents together: either all are written or none. `decide` gets
+ * the current documents (null when missing) and returns the new ones (null = unchanged).
+ */
+export async function transactDocuments(
+  env: FirebaseEnv,
+  paths: string[],
+  decide: (documents: (Record<string, unknown> | null)[]) => (Record<string, unknown> | null)[],
+): Promise<void> {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await waitBeforeAttempt(attempt);
+    const current = await Promise.all(paths.map((path) => getDocument(env, path)));
+    const next = decide(current.map((document) => document?.data ?? null));
+    const writes = next.flatMap((data, index) => data ? [{
+      update: { name: `${documentRoot(env)}/${paths[index]}`, fields: toFirestoreFields(data) },
+      currentDocument: current[index] ? { updateTime: current[index].updateTime } : { exists: false },
+    }] : []);
+    if (writes.length === 0) return;
+
+    const response = await firestoreFetch(
+      env,
+      `https://firestore.googleapis.com/v1/${documentRoot(env)}:commit`,
+      { method: "POST", body: JSON.stringify({ writes }) },
+    );
+    if (response.ok) return;
+    if (!(await isStaleWrite(response))) throw new Error("Firestore write failed");
+  }
+  throw new Error("Concurrent update conflict");
 }
 
 export async function mutateDocument(
@@ -203,9 +245,7 @@ export async function mutateDocument(
   mutate: (data: Record<string, unknown>) => Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    if (attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, Math.random() * 60 * 2 ** attempt));
-    }
+    await waitBeforeAttempt(attempt);
     const current = await getDocument(env, path);
     const next = mutate(current?.data ?? create);
     const written = await writeDocument(env, path, next, current?.updateTime);
@@ -230,7 +270,7 @@ export async function deleteDocument(env: FirebaseEnv, path: string): Promise<vo
 
 async function deleteDocuments(env: FirebaseEnv, paths: string[]): Promise<void> {
   if (paths.length === 0) return;
-  const prefix = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+  const prefix = documentRoot(env);
   const response = await firestoreFetch(
     env,
     `https://firestore.googleapis.com/v1/${prefix}:commit`,
@@ -322,7 +362,7 @@ export async function deleteFirebaseAccount(
   // user's data is never erased while the account itself survives.
   if (Date.now() / 1000 - user.authTime > 240) throw new Error("RECENT_LOGIN_REQUIRED");
 
-  for (const collection of ["dream_history", "content_reports", "ad_reward_events"]) {
+  for (const collection of ["dream_history", "content_reports", "ad_reward_events", "purchases"]) {
     let paths: string[];
     do {
       paths = await queryDocuments(env, collection, "uid", user.uid);

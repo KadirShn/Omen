@@ -57,7 +57,14 @@ async function fakeFetch(input: RequestInfo | URL, init: RequestInit = {}): Prom
     return Response.json(rows.slice(0, limit).map(([key]) => ({ document: { name: `p/documents/${key}` } })));
   }
   if (path === ":commit") {
-    for (const write of body.writes) docs.delete(write.delete.split("/documents/")[1]);
+    const updates = body.writes.filter((write: { update?: object }) => write.update).map((write: {
+      update: { name: string; fields: Fields }; currentDocument: { updateTime?: string };
+    }) => ({ path: write.update.name.split("/documents/")[1], fields: write.update.fields, expected: write.currentDocument.updateTime }));
+    for (const { path: key, expected } of updates) {
+      if (expected ? expected !== String(docs.get(key)?.version) : docs.has(key)) return failedPrecondition();
+    }
+    for (const { path: key, fields } of updates) docs.set(key, { fields, version: (docs.get(key)?.version ?? 0) + 1 });
+    for (const write of body.writes) if (write.delete) docs.delete(write.delete.split("/documents/")[1]);
     return Response.json({});
   }
   const current = docs.get(path);
@@ -410,5 +417,188 @@ describe("daily credits", () => {
     await call("/credits/daily", { token });
     setCredits("a", 0);
     expect((await call("/credits/daily", { token })).body.credits).toBe(0);
+  });
+});
+
+describe("credit packs", () => {
+  interface Purchase { purchaseState: number; consumptionState: number; obfuscatedExternalAccountId?: string; quantity?: number; product: string }
+  let purchases: Map<string, Purchase>;
+  let voided: string[][];
+  let storeStatus: number;
+  let consumeStatus: number;
+  let consumed: string[];
+
+  beforeEach(() => {
+    purchases = new Map(); voided = [[]]; storeStatus = 200; consumeStatus = 204; consumed = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = new URL(String(input));
+      if (url.host !== "androidpublisher.googleapis.com") return fakeFetch(input, init);
+      if (storeStatus !== 200) return new Response("{}", { status: storeStatus });
+      if (url.pathname.endsWith("/purchases/voidedpurchases")) {
+        const page = Number(url.searchParams.get("token") ?? 0);
+        return Response.json({
+          voidedPurchases: voided[page].map((purchaseToken) => ({ purchaseToken })),
+          tokenPagination: page + 1 < voided.length ? { nextPageToken: String(page + 1) } : undefined,
+        });
+      }
+      const [, product, token, action] = /products\/([^/]+)\/tokens\/([^/:]+)(:consume)?$/.exec(url.pathname)!;
+      const purchase = purchases.get(decodeURIComponent(token));
+      if (!purchase || purchase.product !== product) return new Response("{}", { status: 404 });
+      if (action) {
+        expect(init.method).toBe("POST");
+        consumed.push(token);
+        if (consumeStatus === 204) purchase.consumptionState = 1;
+        return new Response(null, { status: consumeStatus });
+      }
+      return Response.json(purchase);
+    });
+  });
+
+  const account = (uid = "a") => signIn({ uid, email: `${uid}@b.co`, emailVerified: true });
+  const paid = (token: string, product = "omen_credits_15", extra: Partial<Purchase> = {}) =>
+    purchases.set(token, { purchaseState: 0, consumptionState: 0, obfuscatedExternalAccountId: "a", product, ...extra });
+  const redeem = (token: string, purchaseToken: unknown, productId: unknown = "omen_credits_15", overrides = {}) =>
+    call("/credits/purchase", { token, body: { productId, purchaseToken }, env: overrides });
+  const purchased = (uid = "a") => Number(docs.get(`users/${uid}`)?.fields.purchasedCredits?.integerValue ?? 0);
+  const refund = (enabled = "true") => worker.scheduled({} as ScheduledController, env({ CREDIT_SALES_ENABLED: enabled }) as never);
+
+  it("adds each pack, keeps the free credits and consumes the purchase", async () => {
+    const token = account();
+    await call("/credits/daily", { token });
+    let expected = 0;
+    for (const amount of [5, 15, 40]) {
+      paid(`t${amount}`, `omen_credits_${amount}`);
+      expected += amount;
+      const result = await redeem(token, `t${amount}`, `omen_credits_${amount}`);
+      expect(result).toMatchObject({ status: 200, body: { purchasedCredits: expected, creditsAdded: amount } });
+    }
+    expect(credits("a")).toBe(2);
+    expect(consumed).toEqual(["t5", "t15", "t40"]);
+  });
+
+  it("works for a buyer without a profile and multiplies by the quantity", async () => {
+    paid("t", "omen_credits_5", { quantity: 3 });
+    expect((await redeem(account(), "t", "omen_credits_5")).body.purchasedCredits).toBe(15);
+    expect(credits("a")).toBe(2);
+  });
+
+  it("grants a purchase once, even when it is sent many times at once", async () => {
+    paid("t");
+    const token = account();
+    const results = await Promise.all([1, 2, 3, 4].map(() => redeem(token, "t")));
+    expect(results.map((result) => result.status)).toEqual([200, 200, 200, 200]);
+    expect(results.filter((result) => result.body.creditsAdded === 15)).toHaveLength(1);
+    expect((await redeem(token, "t")).body).toEqual({ purchasedCredits: 15, creditsAdded: 0 });
+    expect(purchased()).toBe(15);
+  });
+
+  it("does not lose credits when two purchases or an analysis happen together", async () => {
+    const token = account();
+    await call("/credits/daily", { token });
+    paid("t1"); paid("t2");
+    await Promise.all([redeem(token, "t1"), redeem(token, "t2"), call("/analyze", { token, body: dream })]);
+    expect(purchased()).toBe(30);
+    expect(credits("a")).toBe(1);
+  });
+
+  it("refuses forged, foreign, mismatched, pending and cancelled purchases", async () => {
+    paid("foreign", "omen_credits_15", { obfuscatedExternalAccountId: "b" });
+    paid("anonymous", "omen_credits_15", { obfuscatedExternalAccountId: undefined });
+    paid("small", "omen_credits_5");
+    paid("pending", "omen_credits_15", { purchaseState: 2 });
+    paid("cancelled", "omen_credits_15", { purchaseState: 1 });
+    const token = account();
+    const error = async (...args: [unknown, unknown?]) => (await redeem(token, ...args)).body.error;
+    expect(await error("forged")).toBe("PURCHASE_INVALID");
+    expect(await error("foreign")).toBe("PURCHASE_OWNER_MISMATCH");
+    expect(await error("anonymous")).toBe("PURCHASE_OWNER_MISMATCH");
+    expect(await error("small", "omen_credits_40")).toBe("PURCHASE_INVALID");
+    expect(await error("small", "free_credits")).toBe("PURCHASE_INVALID");
+    expect(await error("../../x", "omen_credits_15")).toBe("PURCHASE_INVALID");
+    expect(await error({ a: 1 })).toBe("PURCHASE_INVALID");
+    expect(await error("pending")).toBe("PURCHASE_PENDING");
+    expect(await error("cancelled")).toBe("PURCHASE_INVALID");
+    expect(purchased()).toBe(0);
+    expect(consumed).toEqual([]);
+  });
+
+  it("requires a verified account", async () => {
+    paid("t");
+    expect((await redeem(signIn({ uid: "a" }), "t")).body.error).toBe("ACCOUNT_REQUIRED");
+    expect((await redeem(signIn({ uid: "a", email: "a@b.co", emailVerified: false }), "t")).body.error).toBe("EMAIL_NOT_VERIFIED");
+    expect(purchased()).toBe(0);
+  });
+
+  it("can be retried after Google Play fails to answer or to consume", async () => {
+    paid("t");
+    const token = account();
+    storeStatus = 403;
+    expect(await redeem(token, "t")).toMatchObject({ status: 503, body: { error: "STORE_UNAVAILABLE" } });
+    storeStatus = 200; consumeStatus = 500;
+    expect((await redeem(token, "t")).body.creditsAdded).toBe(15);
+    consumeStatus = 204;
+    expect((await redeem(token, "t")).body.creditsAdded).toBe(0);
+    await redeem(token, "t");
+    expect(consumed).toHaveLength(2);
+    expect(purchased()).toBe(15);
+  });
+
+  it("spends free credits first and returns a failed analysis to the right balance", async () => {
+    paid("t", "omen_credits_5");
+    const token = account();
+    await call("/credits/daily", { token });
+    await redeem(token, "t", "omen_credits_5");
+    setCredits("a", 1);
+    await call("/analyze", { token, body: dream });
+    expect([credits("a"), purchased()]).toEqual([0, 5]);
+    await call("/analyze", { token, body: dream });
+    expect([credits("a"), purchased()]).toEqual([0, 4]);
+    geminiReply = () => new Response("{}", { status: 400 });
+    expect((await call("/analyze", { token, body: dream })).status).toBe(503);
+    expect([credits("a"), purchased()]).toEqual([0, 4]);
+  });
+
+  it("does not let free usage limits block a customer, but still bounds the cost", async () => {
+    const limits = { AI_DAILY_LIMIT: "0", AI_USER_DAILY_LIMIT: "1", AI_IP_DAILY_LIMIT: "1", AI_PAID_USER_DAILY_LIMIT: "3" };
+    paid("t");
+    const token = account();
+    await redeem(token, "t");
+    const errors = [];
+    for (let index = 0; index < 4; index += 1) errors.push((await call("/analyze", { token, body: dream, env: limits })).body.error);
+    expect(errors).toEqual([undefined, undefined, undefined, "DAILY_LIMIT"]);
+    expect(credits("a") + purchased()).toBe(14);
+  });
+
+  it("takes back refunded credits once, across pages, without going below zero", async () => {
+    const token = account();
+    paid("t1", "omen_credits_5"); paid("t2"); paid("t3", "omen_credits_40");
+    await redeem(token, "t1", "omen_credits_5");
+    await redeem(token, "t2");
+    voided = [["unknown", "t2"], ["t1"]];
+    await refund("false");
+    expect(purchased()).toBe(20);
+    docs.get("users/a")!.fields.purchasedCredits = { integerValue: "17" };
+    await refund();
+    expect(purchased()).toBe(0);
+    await redeem(token, "t3", "omen_credits_40");
+    await refund();
+    expect(purchased()).toBe(40);
+    expect((await redeem(token, "t2")).body.creditsAdded).toBe(0);
+  });
+
+  it("tells the app about the balance and whether packs are on sale", async () => {
+    paid("t");
+    const token = account();
+    await redeem(token, "t");
+    expect((await call("/credits/daily", { token })).body).toMatchObject({ credits: 2, purchasedCredits: 15, salesEnabled: false });
+    expect((await call("/credits/daily", { token, env: { CREDIT_SALES_ENABLED: "true" } })).body.salesEnabled).toBe(true);
+  });
+
+  it("deletes purchase records together with the account", async () => {
+    paid("t");
+    const token = account();
+    await redeem(token, "t");
+    await call("/account", { method: "DELETE", token });
+    expect([...docs.keys()].filter((key) => !key.startsWith("rate_limits/"))).toEqual([]);
   });
 });

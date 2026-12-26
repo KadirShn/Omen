@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { AuthProvider, useAuth } from "../context/AuthContext";
+import { PurchasesProvider } from "../context/PurchasesContext";
 import "../utils/i18n";
 import { View, ActivityIndicator, StyleSheet } from "react-native";
 
@@ -22,6 +23,7 @@ function RootLayoutNav() {
       <Stack.Screen name="profile" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="history" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="insights" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Screen name="credits" options={{ headerShown: false, animation: 'fade' }} />
     </Stack>
   );
 }
@@ -29,7 +31,9 @@ function RootLayoutNav() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <RootLayoutNav />
+      <PurchasesProvider>
+        <RootLayoutNav />
+      </PurchasesProvider>
     </AuthProvider>
   );
 }

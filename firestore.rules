@@ -26,6 +26,9 @@ service cloud.firestore {
     match /deletion_requests/{document=**} {
       allow read, write: if false;
     }
+    match /purchases/{document=**} {
+      allow read, write: if false;
+    }
     match /rate_limits/{document=**} {
       allow read, write: if false;
     }

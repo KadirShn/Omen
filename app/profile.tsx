@@ -12,7 +12,7 @@ import { deleteAccountAndData, legalUrls } from "../utils/api";
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
-  const { credits } = useCredits();
+  const { credits, purchasedCredits, salesEnabled } = useCredits();
   const router = useRouter();
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -65,7 +65,9 @@ export default function ProfileScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     Alert.alert(
       "Hesabı ve tüm verileri sil",
-      "Bu işlem hesabını, profilini ve tüm rüya geçmişini kalıcı olarak siler. Geri alınamaz.",
+      `Bu işlem hesabını, profilini ve tüm rüya geçmişini kalıcı olarak siler.${
+        purchasedCredits > 0 ? ` Satın aldığın ${purchasedCredits} kredi de silinir.` : ""
+      } Geri alınamaz.`,
       [
         { text: "Vazgeç", style: "cancel" },
         { text: "Devam Et", style: "destructive", onPress: () => {
@@ -100,9 +102,12 @@ export default function ProfileScreen() {
 
         <View style={styles.statsCard}>
           <Text style={styles.statsLabel}>MİSTİK ENERJİ</Text>
-          <Text style={styles.statsValue}>{credits ?? "…"} ✨</Text>
+          <Text style={styles.statsValue}>{credits === null ? "…" : credits + purchasedCredits} ✨</Text>
         </View>
 
+        {salesEnabled && (
+          <MenuButton icon="sparkles-outline" label="Kredi Al" onPress={() => router.push("/credits" as Href)} />
+        )}
         <MenuButton icon="book-outline" label="Rüya Geçmişim" onPress={() => router.push("/history" as Href)} />
         <MenuButton icon="analytics-outline" label="Rüya İçgörülerim" onPress={() => router.push("/insights" as Href)} />
         <MenuButton icon="shield-checkmark-outline" label="Gizlilik Politikası" onPress={() => Linking.openURL(legalUrls.privacy)} />

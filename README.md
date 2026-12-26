@@ -18,6 +18,7 @@ Omen, kullanıcıların rüyalarını kaydetmesine, yapay zekâ destekli yorumla
 - Anonim hesapta 1 başlangıç kredisi
 - Doğrulanmış hesapta en fazla 2 kredi ve günlük 1 kredi yenilemesi
 - Zorunlu e-posta doğrulaması ve sunucu taraflı kredi kontrolü
+- İsteğe bağlı kredi paketleri (2.1): süresi dolmayan 5, 15 ve 40 analizlik paketler, Google Play ödemesiyle
 
 > [!IMPORTANT]
 > Omen'in ürettiği içerikler eğlence ve kişisel farkındalık amaçlıdır. Uygulama tıbbi tanı, terapi, ruh sağlığı hizmeti veya kesin gelecek tahmini sunmaz.
@@ -42,6 +43,7 @@ Omen, kullanıcıların rüyalarını kaydetmesine, yapay zekâ destekli yorumla
 - Uygulama içinden hesap ve ilişkili tüm verileri kalıcı olarak silme
 - Uygunsuz veya hatalı AI çıktısını bildirme
 - Sunucu taraflı kredi sistemi, günlük kredi yenilemesi ve hız sınırlama
+- Google Play ile kredi satın alma; yarıda kalan ödemeler uygulama açılınca kendiliğinden tamamlanır
 - Ağ hatası, zaman aşımı ve başarısız AI isteğinde güvenli kredi iadesi
 - Türkçe ve İngilizce yerelleştirme altyapısı
 
@@ -67,6 +69,14 @@ Mobil istemci hiçbir zaman Gemini API anahtarına veya Firebase servis hesabın
 5. Görsel isteği, üretim prompt'unu açık URL'de göstermeyen süreli bir token üzerinden sunulur.
 6. Başarılı sonuç kullanıcı geçmişine kaydedilir; AI hatasında harcanan kredi iade edilir.
 
+### Satın alma akışı
+
+1. Uygulama paketleri ve fiyatları Google Play'den alır; fiyat kodda yazmaz.
+2. Ödeme, kullanıcının hesap kimliğiyle ilişkilendirilerek Google Play'de yapılır. Misafir hesaplar satın alamaz.
+3. Worker satın almayı Google Play Developer API ile doğrular, satın alma kaydını ve krediyi tek işlemde yazar, sonra satın almayı tüketir. Aynı satın alma ikinci kez kredi vermez.
+4. Önce ücretsiz kredi, sonra satın alınan kredi harcanır. Başarısız analizde kredi alındığı bakiyeye döner.
+5. Günlük zamanlanmış görev, Google Play'de iade edilen satın alımların harcanmamış kredilerini geri alır.
+
 ## Teknoloji yığını
 
 | Katman | Teknolojiler |
@@ -76,6 +86,7 @@ Mobil istemci hiçbir zaman Gemini API anahtarına veya Firebase servis hesabın
 | Kimlik | Firebase Authentication — anonim ve e-posta/şifre |
 | Veri | Cloud Firestore, güvenlik kuralları ve bileşik indeksler |
 | Backend | Cloudflare Workers, TypeScript, Wrangler |
+| Ödeme | Google Play Billing (`expo-iap`) ve Google Play Developer API |
 | Yapay zekâ | Google Gemini (`gemini-3.5-flash-lite`) |
 | Test ve kalite | TypeScript, ESLint, Vitest |
 | Dağıtım | EAS Build, Android App Bundle, Google Play |
@@ -86,7 +97,8 @@ Mobil istemci hiçbir zaman Gemini API anahtarına veya Firebase servis hesabın
 - Worker, Firebase ID token'ını her korumalı istekte doğrular.
 - Firestore kuralları kullanıcıyı yalnızca kendisine ait verilere sınırlar.
 - Kredi güncellemeleri sunucu tarafında optimistic concurrency ile gerçekleştirilir.
-- AI çağrıları kullanıcı, ağ ve toplam için günlük sınırlarla korunur; sınırlar `wrangler.toml` içindedir.
+- AI çağrıları kullanıcı, ağ ve toplam için günlük sınırlarla korunur; sınırlar `wrangler.toml` içindedir. Satın alınmış kredisi olanların bütçesi ayrıdır.
+- Satın alımlar yalnızca Google doğrularsa ve satın almayı başlatan hesapla eşleşirse işlenir.
 - Rüya geçmişini yalnızca Worker yazar; istemci sadece kendi kayıtlarını okuyup silebilir.
 - Hesap silme, yakın zamanda yapılmış bir oturum açma gerektirir.
 - Görsel bağlantıları tahmin edilmesi zor, süreli token kullanır.
@@ -104,7 +116,7 @@ Yayınlanan yasal sayfalar:
 .
 ├── app/                    # Expo Router ekranları ve rotalar
 ├── components/             # Yeniden kullanılabilir arayüz bileşenleri
-├── context/                # Kimlik bağlamı
+├── context/                # Kimlik ve satın alma bağlamları
 ├── hooks/                  # Kredi durumu ve tema hook'ları
 ├── locales/                # Yerelleştirme dosyaları
 ├── utils/                  # Firebase ve Worker API istemcileri

@@ -1,7 +1,7 @@
 {
   "name": "ruyatabircisi3000",
   "main": "expo-router/entry",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
@@ -27,6 +27,7 @@
     "expo-constants": "~18.0.13",
     "expo-font": "~14.0.11",
     "expo-haptics": "~15.0.8",
+    "expo-iap": "6.8.1",
     "expo-image": "~3.0.11",
     "expo-linear-gradient": "~15.0.8",
     "expo-linking": "~8.0.12",

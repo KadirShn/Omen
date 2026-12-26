@@ -7,6 +7,8 @@ import {
   FirebaseEnv,
   mutateDocument,
 } from "./firebase";
+import { hash } from "./hash";
+import { reclaimVoidedPurchases, redeemPurchase } from "./purchases";
 
 interface Env extends FirebaseEnv {
   GEMINI_API_KEY: string;
@@ -18,6 +20,9 @@ interface Env extends FirebaseEnv {
   AI_USER_DAILY_LIMIT?: string;
   AI_IP_DAILY_LIMIT?: string;
   AI_GUEST_IP_DAILY_LIMIT?: string;
+  AI_PAID_DAILY_LIMIT?: string;
+  AI_PAID_USER_DAILY_LIMIT?: string;
+  CREDIT_SALES_ENABLED?: string;
   REQUEST_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
@@ -136,11 +141,6 @@ export function calculateRefreshedCredits(
   return credits >= cap ? credits : Math.min(Math.max(credits, 0) + dailyRefill, cap);
 }
 
-async function hash(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 async function enforceRateLimit(
   env: Env,
   key: string,
@@ -191,30 +191,46 @@ async function applyDailyCredit(env: Env, user: AuthenticatedUser) {
   return mutateDocument(env, `users/${user.uid}`, initialUser(user), (current) => refreshProfile(user, current));
 }
 
-async function reserveCredit(env: Env, user: AuthenticatedUser) {
-  return mutateDocument(env, `users/${user.uid}`, initialUser(user), (current) => {
-    const next = refreshProfile(user, current);
-    if (next.isDeveloper === true) return next;
-    const credits = Number(next.credits ?? 0);
-    if (credits <= 0) throw new Error("NO_CREDITS");
-    next.credits = credits - 1;
-    return next;
-  });
+interface Reservation {
+  field: "credits" | "purchasedCredits" | null;
+  isDeveloper: boolean;
+  isPaying: boolean;
 }
 
-async function refundCredit(env: Env, user: AuthenticatedUser) {
+// Free credits go first: they refill every day, purchased ones never expire.
+async function reserveCredit(env: Env, user: AuthenticatedUser): Promise<Reservation> {
+  let reservation: Reservation = { field: null, isDeveloper: true, isPaying: false };
+  await mutateDocument(env, `users/${user.uid}`, initialUser(user), (current) => {
+    const next = refreshProfile(user, current);
+    if (next.isDeveloper === true) return next;
+    const isPaying = Number(next.purchasedCredits ?? 0) > 0;
+    const field = Number(next.credits ?? 0) > 0 ? "credits" : "purchasedCredits";
+    if (field === "purchasedCredits" && !isPaying) throw new Error("NO_CREDITS");
+    next[field] = Number(next[field]) - 1;
+    reservation = { field, isDeveloper: false, isPaying };
+    return next;
+  });
+  return reservation;
+}
+
+async function refundCredit(env: Env, user: AuthenticatedUser, { field }: Reservation) {
+  if (!field) return;
   await mutateDocument(env, `users/${user.uid}`, initialUser(user), (current) => {
     const next = { ...initialUser(user), ...current };
-    if (next.isDeveloper !== true) {
-      next.credits = Number(next.credits ?? 0) + 1;
-    }
+    next[field] = Number(next[field] ?? 0) + 1;
     return next;
   });
 }
 
 // Every check here runs before a paid AI call. Failed analyses are refunded, so
 // credits alone do not bound the cost; these counters do.
-async function enforceAiBudget(env: Env, user: AuthenticatedUser, network: string, isDeveloper: boolean) {
+async function enforceAiBudget(env: Env, user: AuthenticatedUser, network: string, { isDeveloper, isPaying }: Reservation) {
+  if (isPaying) {
+    // Customers have their own budget, so free users can never use up what was paid for.
+    await enforceRateLimit(env, `ai-paid-user-day:${user.uid}`, limitFrom(env.AI_PAID_USER_DAILY_LIMIT, 60), DAY_MS, "DAILY_LIMIT");
+    await enforceRateLimit(env, `ai-paid-total:${todayUtc()}`, limitFrom(env.AI_PAID_DAILY_LIMIT, 1000), DAY_MS, "AI_BUDGET_REACHED");
+    return;
+  }
   if (!isDeveloper) {
     await enforceRateLimit(env, `ai-user-day:${user.uid}`, limitFrom(env.AI_USER_DAILY_LIMIT, 8), DAY_MS, "DAILY_LIMIT");
     if (user.isAnonymous) {
@@ -373,15 +389,15 @@ async function runAnalysis(
   origin: string,
   input: { dream: string; previousDream: string; focus: AnalysisFocus },
 ) {
-  const profile = await reserveCredit(env, user);
+  const reservation = await reserveCredit(env, user);
   let analysis: DreamAnalysis;
   let imageToken: string;
   try {
-    await enforceAiBudget(env, user, network, profile.isDeveloper === true);
+    await enforceAiBudget(env, user, network, reservation);
     analysis = await callGemini(env, input.dream, input.previousDream, input.focus);
     imageToken = await encryptImagePrompt(env.IMAGE_TOKEN_KEY, `${analysis.gorsel_betimleme}, mystical dreamlike digital art, scenery, no people, no text, non-graphic, teen safe`);
   } catch (error) {
-    await refundCredit(env, user);
+    await refundCredit(env, user, reservation);
     throw error;
   }
 
@@ -515,7 +531,19 @@ async function handleDailyCredit(request: Request, env: Env) {
     nextRefreshAt: nextUtcDay(),
     dailyRefill: user.isAnonymous ? 0 : 1,
     maxCredits: user.isAnonymous ? 1 : 2,
+    purchasedCredits: Number(profile.purchasedCredits ?? 0),
+    salesEnabled: env.CREDIT_SALES_ENABLED === "true",
   });
+}
+
+// Works even while sales are switched off: whoever has already paid must get the credits.
+async function handleCreditPurchase(request: Request, env: Env) {
+  const user = await authenticateRequest(request, env);
+  if (user.isAnonymous) throw new Error("ACCOUNT_REQUIRED");
+  requireVerifiedEmail(user);
+  const body = await readJson(request);
+  await enforceRateLimit(env, `purchase:${user.uid}`, 30, 10 * 60_000);
+  return json(await redeemPurchase(env, user, initialUser(user), body.productId, body.purchaseToken));
 }
 
 function htmlResponse(render: (nonce: string) => string) {
@@ -534,12 +562,12 @@ function legalPage(title: string, content: string) {
 
 function privacyPage(env: Env) {
   const email = escapeHtml(env.SUPPORT_EMAIL);
-  return legalPage("Omen Gizlilik Politikası", `<p>Son güncelleme: 26 Aralık 2026</p><div class="card"><h2>Topladığımız veriler</h2><p>Hesap e-postası, anonim kullanıcı kimliği, yazdığınız rüya metinleri, oluşturulan analizler ve kredi bakiyesi işlenir. Kötüye kullanımı önlemek için IP adresinizin kendisi değil, anahtarlı bir özeti en fazla birkaç gün tutulur.</p></div><h2>Verileri neden kullanıyoruz?</h2><p>Rüya analizi ve görsel üretmek, geçmişinizi saklamak, günlük kredi sağlamak ve kötüye kullanımı önlemek için.</p><h2>Hizmet sağlayıcılar</h2><p>Google Firebase, Google Gemini, Pollinations.ai ve Cloudflare kullanılır. Rüya metniniz Gemini'ye; metinden türetilen güvenli görsel açıklaması Pollinations.ai'ye iletilir. Omen 2.0 ve sonrası reklam göstermez ve reklam SDK'sı kullanmaz. Önceki sürümlerdeki ödüllü reklamlar Google AdMob ile gösterilir; bu sürümlerde ödülü doğrulamak için kullanıcı kimliğiniz ve reklam işlem numarası işlenir.</p><h2>Saklama ve silme</h2><p>Veriler hesabınız aktif olduğu sürece saklanır. Uygulama profilinden hesabınızı anında silebilir veya <a href="/delete-account">web silme talebi</a> gönderebilirsiniz.</p><h2>İletişim</h2><p><a href="mailto:${email}">${email}</a></p>`);
+  return legalPage("Omen Gizlilik Politikası", `<p>Son güncelleme: 26 Aralık 2026</p><div class="card"><h2>Topladığımız veriler</h2><p>Hesap e-postası, anonim kullanıcı kimliği, yazdığınız rüya metinleri, oluşturulan analizler ve kredi bakiyesi işlenir. Kredi paketi satın alırsanız Google Play sipariş numarası, satın alınan paket ve tarihi de saklanır; kart veya banka bilgileriniz bize ulaşmaz, ödemeyi Google Play alır. Kötüye kullanımı önlemek için IP adresinizin kendisi değil, anahtarlı bir özeti en fazla birkaç gün tutulur.</p></div><h2>Verileri neden kullanıyoruz?</h2><p>Rüya analizi ve görsel üretmek, geçmişinizi saklamak, günlük kredi sağlamak, satın alımları doğrulayıp hesabınıza işlemek ve kötüye kullanımı önlemek için.</p><h2>Hizmet sağlayıcılar</h2><p>Google Firebase, Google Play, Google Gemini, Pollinations.ai ve Cloudflare kullanılır. Rüya metniniz Gemini'ye; metinden türetilen güvenli görsel açıklaması Pollinations.ai'ye iletilir. Omen 2.0 ve sonrası reklam göstermez ve reklam SDK'sı kullanmaz. Önceki sürümlerdeki ödüllü reklamlar Google AdMob ile gösterilir; bu sürümlerde ödülü doğrulamak için kullanıcı kimliğiniz ve reklam işlem numarası işlenir.</p><h2>Saklama ve silme</h2><p>Veriler hesabınız aktif olduğu sürece saklanır. Uygulama profilinden hesabınızı anında silebilir veya <a href="/delete-account">web silme talebi</a> gönderebilirsiniz.</p><h2>İletişim</h2><p><a href="mailto:${email}">${email}</a></p>`);
 }
 
 function deletionPage(env: Env, nonce: string) {
   const email = escapeHtml(env.SUPPORT_EMAIL);
-  return legalPage("Omen Hesap ve Veri Silme", `<p>Uygulamaya erişiminiz varsa Profil → Hesabımı ve Verilerimi Sil adımı tüm hesabı ve rüya geçmişini anında kaldırır.</p><div class="card"><h2>Uygulamaya erişemiyorum</h2><p>Hesabınızda kullandığınız e-posta adresiyle talep gönderin. Kimlik doğrulamasından sonra hesap, rüya geçmişi ve ilişkili profil verileri en geç 30 gün içinde silinir.</p><form id="form"><input id="email" type="email" autocomplete="email" placeholder="Hesap e-postası" required maxlength="254"><button type="submit">Silme talebi gönder</button><p id="result"></p></form></div><p>Alternatif: <a href="mailto:${email}?subject=Omen%20hesap%20silme">${email}</a></p><script nonce="${nonce}">document.getElementById('form').addEventListener('submit',async(e)=>{e.preventDefault();const r=document.getElementById('result');r.textContent='Gönderiliyor…';const x=await fetch('/deletion-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('email').value})});r.textContent=x.ok?'Talebiniz alındı. E-posta adresinizi doğrulamak için sizinle iletişime geçeceğiz.':'Talep gönderilemedi. Lütfen destek e-postasını kullanın.'});</script>`);
+  return legalPage("Omen Hesap ve Veri Silme", `<p>Uygulamaya erişiminiz varsa Profil → Hesabımı ve Verilerimi Sil adımı tüm hesabı ve rüya geçmişini anında kaldırır. Kullanılmamış satın alınmış krediler de hesapla birlikte silinir ve geri getirilemez.</p><div class="card"><h2>Uygulamaya erişemiyorum</h2><p>Hesabınızda kullandığınız e-posta adresiyle talep gönderin. Kimlik doğrulamasından sonra hesap, rüya geçmişi, satın alma kayıtları ve ilişkili profil verileri en geç 30 gün içinde silinir.</p><form id="form"><input id="email" type="email" autocomplete="email" placeholder="Hesap e-postası" required maxlength="254"><button type="submit">Silme talebi gönder</button><p id="result"></p></form></div><p>Alternatif: <a href="mailto:${email}?subject=Omen%20hesap%20silme">${email}</a></p><script nonce="${nonce}">document.getElementById('form').addEventListener('submit',async(e)=>{e.preventDefault();const r=document.getElementById('result');r.textContent='Gönderiliyor…';const x=await fetch('/deletion-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('email').value})});r.textContent=x.ok?'Talebiniz alındı. E-posta adresinizi doğrulamak için sizinle iletişime geçeceğiz.':'Talep gönderilemedi. Lütfen destek e-postasını kullanın.'});</script>`);
 }
 
 async function handleDeletionRequest(request: Request, env: Env) {
@@ -566,6 +594,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext) {
   if (request.method === "POST" && url.pathname === "/analyze") return handleAnalyze(request, env, ctx);
   if (request.method === "POST" && url.pathname === "/report") return handleReport(request, env);
   if (request.method === "POST" && url.pathname === "/credits/daily") return handleDailyCredit(request, env);
+  if (request.method === "POST" && url.pathname === "/credits/purchase") return handleCreditPurchase(request, env);
   if (request.method === "POST" && url.pathname === "/deletion-request") return handleDeletionRequest(request, env);
   if (request.method === "DELETE" && url.pathname === "/account") {
     const user = await authenticateRequest(request, env);
@@ -578,16 +607,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext) {
 const errorStatuses: Record<string, number> = {
   INVALID_BODY: 400,
   INVALID_DREAM: 400,
+  PURCHASE_INVALID: 400,
   UNAUTHORIZED: 401,
   NO_CREDITS: 402,
+  ACCOUNT_REQUIRED: 403,
   EMAIL_NOT_VERIFIED: 403,
+  PURCHASE_OWNER_MISMATCH: 403,
   RECENT_LOGIN_REQUIRED: 403,
+  PURCHASE_PENDING: 409,
   CONTENT_BLOCKED: 422,
   RATE_LIMITED: 429,
   DAILY_LIMIT: 429,
   GUEST_LIMIT: 429,
   AI_BUDGET_REACHED: 503,
   AI_UNAVAILABLE: 503,
+  STORE_UNAVAILABLE: 503,
 };
 
 export default {
@@ -601,5 +635,12 @@ export default {
       console.error("[Worker] Request failed", code);
       return json({ error: "INTERNAL_ERROR" }, 500);
     }
+  },
+
+  // Runs daily, see [triggers] in wrangler.toml.
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    if (env.CREDIT_SALES_ENABLED !== "true") return;
+    const reclaimed = await reclaimVoidedPurchases(env);
+    if (reclaimed > 0) console.log("[Purchases] Refunded purchases reclaimed", reclaimed);
   },
 };

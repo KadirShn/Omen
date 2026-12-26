@@ -7,11 +7,15 @@ import { db } from "../utils/firebaseConfig";
 export const useCredits = () => {
   const { user, isAnonymous, isEmailVerified } = useAuth();
   const [credits, setCredits] = useState<number | null>(null);
+  const [purchasedCredits, setPurchasedCredits] = useState(0);
+  const [salesEnabled, setSalesEnabled] = useState(false);
   const [isDeveloper, setIsDeveloper] = useState(false);
   const [nextRefreshAt, setNextRefreshAt] = useState<string | null>(null);
 
   useEffect(() => {
     setCredits(null);
+    setPurchasedCredits(0);
+    setSalesEnabled(false);
     setIsDeveloper(false);
     setNextRefreshAt(null);
     if (!user || (!isAnonymous && !isEmailVerified)) return;
@@ -19,6 +23,8 @@ export const useCredits = () => {
     claimDailyCredit(user)
       .then((status) => {
         setCredits(status.credits);
+        setPurchasedCredits(status.purchasedCredits ?? 0);
+        setSalesEnabled(status.salesEnabled === true);
         setNextRefreshAt(status.nextRefreshAt);
       })
       .catch((requestError) => {
@@ -29,9 +35,10 @@ export const useCredits = () => {
       if (!snapshot.exists()) return;
       const data = snapshot.data();
       setCredits(Number(data.credits ?? 0));
+      setPurchasedCredits(Number(data.purchasedCredits ?? 0));
       setIsDeveloper(data.isDeveloper === true);
     });
   }, [user, isAnonymous, isEmailVerified]);
 
-  return { credits, isDeveloper, nextRefreshAt };
+  return { credits, purchasedCredits, salesEnabled, isDeveloper, nextRefreshAt };
 };

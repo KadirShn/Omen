@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import NetInfo from "@react-native-community/netinfo";
 import * as Haptics from "expo-haptics";
 import { useIsFocused } from "@react-navigation/native";
-import { useRouter } from "expo-router";
+import { Href, useRouter } from "expo-router";
 import { addDoc, collection, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import {
@@ -41,6 +41,8 @@ export default function IndexScreen() {
   const { t } = useTranslation();
   const {
     credits,
+    purchasedCredits,
+    salesEnabled,
     isDeveloper,
     nextRefreshAt,
   } = useCredits();
@@ -283,12 +285,14 @@ export default function IndexScreen() {
 
         <EnergyBar
           credits={credits}
+          purchasedCredits={purchasedCredits}
           isDeveloper={isDeveloper}
           nextRefreshAt={nextRefreshAt}
           isAnonymous={isAnonymous}
+          onBuy={salesEnabled ? () => router.push("/credits" as Href) : undefined}
         />
 
-        {credits === 0 && !isDeveloper && (
+        {credits === 0 && purchasedCredits === 0 && !isDeveloper && (
           <View style={styles.outOfEnergyContainer}>
             {isAnonymous ? (
               <View style={styles.guestBox}>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Omen",
     "slug": "Omen",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "platforms": [
       "android"
     ],
@@ -53,7 +53,8 @@
           }
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      "expo-iap"
     ],
     "experiments": {
       "typedRoutes": true,

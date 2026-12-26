@@ -25,6 +25,9 @@ export interface CreditStatus {
   nextRefreshAt: string;
   dailyRefill: number;
   maxCredits: number;
+  // Missing on Workers that do not sell credits yet.
+  purchasedCredits?: number;
+  salesEnabled?: boolean;
 }
 
 export class ApiError extends Error {
@@ -110,6 +113,12 @@ export const analyzeDreamApi = async (
 
 export const claimDailyCredit = (user: User) =>
   apiRequest<CreditStatus>(user, "/credits/daily");
+
+export const redeemPurchaseApi = (user: User, productId: string, purchaseToken: string) =>
+  apiRequest<{ purchasedCredits: number; creditsAdded: number }>(user, "/credits/purchase", {
+    body: { productId, purchaseToken },
+    timeoutMs: 40_000,
+  });
 
 export const reportAiContent = (user: User, requestId: string, reason: string) =>
   apiRequest(user, "/report", { body: { requestId, reason } });
