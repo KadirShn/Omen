@@ -33,6 +33,11 @@
   },
   "submit": {
     "production": {
+      "ios": {
+        "appName": "Omen: Rüya Günlüğü",
+        "sku": "omen-ios",
+        "language": "tr"
+      },
       "android": {
         "track": "production",
         "releaseStatus": "completed"
