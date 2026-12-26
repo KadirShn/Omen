@@ -28,8 +28,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download the app
         run: |
-          mkdir app && curl -fsSL "$BUILD_URL" | tar -xz -C app
-          echo "APP=$(find "$PWD/app" -maxdepth 2 -name '*.app' | head -1)" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/build"
+          curl -fsSL "$BUILD_URL" | tar -xz -C "$RUNNER_TEMP/build"
+          echo "APP=$(ls -d "$RUNNER_TEMP"/build/*.app)" >> "$GITHUB_ENV"
       - name: Install Maestro
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash
