@@ -21,7 +21,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 25
     env:
-      BUILD_URL: ${{ inputs.build_url || 'DEFAULT_BUILD_URL' }}
+      BUILD_URL: ${{ inputs.build_url || 'https://expo.dev/artifacts/eas/U3mGJh1b2yC_XPIdDIF86CDkYqnrQzGbv_w3T1H7CaI.tar.gz' }}
       MAESTRO_CLI_NO_ANALYTICS: "1"
       MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
     steps:
