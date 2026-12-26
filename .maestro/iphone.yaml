@@ -7,10 +7,13 @@ appId: com.kadirshn.omenn
     visible: "Rüyamı Yorumla.*"
     timeout: 60000
 - takeScreenshot: 1-home
-- tapOn: "Rüya anlatımı"
+- tapOn:
+    point: "50%,29%"
 - inputText: "Dolunayın aydınlattığı sakin bir denizin üzerinde yürüyordum. Uzakta beyaz bir kapı vardı. Kapıyı açınca kendimi çocukluğumun geçtiği bahçede buldum."
 - takeScreenshot: 2-keyboard
-- tapOn: "ANALİZ ODAĞI"
+# Closes the keyboard: the line under the title.
+- tapOn:
+    point: "50%,14%"
 - takeScreenshot: 3-dream
 - tapOn: "Rüyamı Yorumla.*"
 - extendedWaitUntil:
