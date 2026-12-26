@@ -3,7 +3,7 @@
 Uygulama kimliği (bundle ID): `com.kadirshn.omenn`
 İlk iPhone sürümü: `2.2.0` (derleme numarasını EAS artırır)
 
-Mağaza metinleri `store.config.json`, ekran görüntüleri `app-store-assets/iphone-6.9` içindedir.
+Mağaza metinleri `store.config.json`, ekran görüntüleri `app-store-assets` içindedir. App Store Connect'in ana alanı 6.3 inç (`iphone-6.3`) ister ve bunları diğer iPhone boylarına kendisi uyarlar.
 
 ## 1. Derleme ve yükleme
 
@@ -31,9 +31,10 @@ Uygulama kaydı elle açılacaksa: App Store Connect → Uygulamalar → + → Y
 | --- | --- |
 | Contact Info → Email Address | Hesap e-postası |
 | Identifiers → User ID | Firebase kullanıcı kimliği |
-| User Content → Other User Content | Rüya metinleri ve yorumları |
+| User Content → Other User Content | Rüya metinleri ve yorumları; ücretsiz Gemini metinleri kullanabildiği için **Other Purposes** da işaretlenir |
+| Other Data | Kredi bakiyesi ve kötüye kullanıma karşı kısa süre tutulan IP özeti |
 
-**Yaş sınırı:** `store.config.json` cevapları temel soruları doldurur (rüyalarda hafif korku ve hafif fantastik şiddet geçebilir). Yeni sorularda: kullanıcılar arası mesajlaşma yok, reklam yok, kullanıcı içeriği başkalarına gösterilmez, sağlık konusu yok.
+**Yaş sınırı:** `store.config.json` cevapları temel soruları doldurur (rüyalarda hafif korku ve hafif fantastik şiddet geçebilir). Yeni sorularda: kullanıcılar arası mesajlaşma yok, reklam yok, kullanıcı içeriği başkalarına gösterilmez. Uygulama küçük adımlar önerdiği için “Health or Wellness Topics” **Evet**. Sonuç: 9+.
 
 **İnceleme bilgileri:** Ad, telefon ve e-posta. E-postası doğrulanmış bir deneme hesabının bilgilerini yalnızca App Store Connect'e yazın, repoya koymayın. İnceleme notu:
 
