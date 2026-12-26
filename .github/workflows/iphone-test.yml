@@ -50,6 +50,9 @@ jobs:
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
       - name: Follow the test steps
         run: |
+          mkdir -p shots
+          xcrun simctl io "$DEVICE" recordVideo --codec h264 shots/test.mp4 &
+          trap "kill -INT $!; wait $! || true" EXIT
           maestro --device "$DEVICE" test --test-output-dir "$PWD/shots" --debug-output "$PWD/debug" .maestro/iphone.yaml
       - name: Record the last screen and app log
         if: always()

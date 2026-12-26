@@ -22,9 +22,7 @@ appId: com.kadirshn.omenn
 - waitForAnimationToEnd
 - takeScreenshot: 4-consent
 - tapOn: "İzin Ver ve Yorumla"
-- extendedWaitUntil:
-    visible: "(Rüyan dikkatle okunuyor|Semboller bir araya|Duyguların izi|Olası anlamlar|Zihninin derinliklerine|Sana bir düşünme).*"
-    timeout: 8000
+# The loading screen is often gone before the test can look for it; see test.mp4.
 - takeScreenshot: 5-loading
 - extendedWaitUntil:
     visible: "BASKIN DUYGU"

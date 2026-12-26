@@ -8,8 +8,8 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -137,6 +137,7 @@ export default function IndexScreen() {
       return;
     }
 
+    Keyboard.dismiss();
     setIsLoading(true);
     setResult(null);
     setIsCooldown(true);
@@ -196,14 +197,12 @@ export default function IndexScreen() {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.container}>
-      <MysticLoader visible={isLoading} />
       <AiConsentModal
         visible={isConsentOpen}
         onAccept={() => {
           giveConsent();
           setIsConsentOpen(false);
-          // iOS cannot show the loading modal until this one has finished closing.
-          setTimeout(() => void analyzeDream(true), Platform.OS === "ios" ? 500 : 0);
+          void analyzeDream(true);
         }}
         onClose={() => setIsConsentOpen(false)}
       />
@@ -338,6 +337,7 @@ export default function IndexScreen() {
 
         {result && <DreamResultCard result={result} onReport={() => setIsReportMenuOpen(true)} />}
       </ScrollView>
+      <MysticLoader visible={isLoading} />
     </KeyboardAvoidingView>
   );
 }

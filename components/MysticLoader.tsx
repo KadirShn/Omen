@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Modal } from 'react-native';
+import { BackHandler, View, Text, StyleSheet } from 'react-native';
 import Animated, { 
+  FadeIn,
   useSharedValue, 
   useAnimatedStyle, 
   withRepeat, 
@@ -23,6 +24,8 @@ interface MysticLoaderProps {
   visible: boolean;
 }
 
+// Not a Modal: iOS refuses to open one while another (the consent question) is still closing.
+// Render it last, so it covers the whole screen.
 export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
   const [phraseIndex, setPhraseIndex] = useState(0);
   
@@ -62,6 +65,12 @@ export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
     }
   }, [pulse, rotation, visible]);
 
+  useEffect(() => {
+    if (!visible) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [visible]);
+
   const animatedCircleStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],
   }));
@@ -73,8 +82,7 @@ export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
   if (!visible) return null;
 
   return (
-    <Modal transparent animationType="fade" visible={visible}>
-      <View style={styles.overlay}>
+    <Animated.View entering={FadeIn.duration(250)} accessibilityViewIsModal style={styles.overlay}>
         <View style={styles.container}>
           {/* Magic Circle Ring */}
           <Animated.View style={[styles.magicRing, animatedCircleStyle]}>
@@ -94,14 +102,15 @@ export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
             <Text style={styles.phrase}>{MYSTIC_PHRASES[phraseIndex]}</Text>
           </View>
         </View>
-      </View>
-    </Modal>
+    </Animated.View>
   );
 };
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    elevation: 20,
     backgroundColor: 'rgba(0, 0, 0, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',
