@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      BUILD_URL: ${{ inputs.build_url || 'https://expo.dev/artifacts/eas/co6uPa1lV7KWhlvTQVq-do0YK4Oigs52h1bFhrfFQow.tar.gz' }}
+      BUILD_URL: ${{ inputs.build_url || 'https://expo.dev/artifacts/eas/9mV0ThMbxoi4t_10upjop4hRQloyPwUYVsvrG8FXtvU.tar.gz' }}
       MAESTRO_CLI_NO_ANALYTICS: "1"
       MAESTRO_DRIVER_STARTUP_TIMEOUT: "420000"
     steps:
