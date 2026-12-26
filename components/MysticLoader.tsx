@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BackHandler, View, Text, StyleSheet } from 'react-native';
 import Animated, { 
-  FadeIn,
   useSharedValue, 
   useAnimatedStyle, 
   withRepeat, 
@@ -82,7 +81,7 @@ export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
   if (!visible) return null;
 
   return (
-    <Animated.View entering={FadeIn.duration(250)} accessibilityViewIsModal style={styles.overlay}>
+    <View accessibilityViewIsModal style={styles.overlay}>
         <View style={styles.container}>
           {/* Magic Circle Ring */}
           <Animated.View style={[styles.magicRing, animatedCircleStyle]}>
@@ -102,7 +101,7 @@ export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
             <Text style={styles.phrase}>{MYSTIC_PHRASES[phraseIndex]}</Text>
           </View>
         </View>
-    </Animated.View>
+    </View>
   );
 };
 
