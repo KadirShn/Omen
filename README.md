@@ -1,6 +1,6 @@
 # 🔮 Omen 2.0 — Reklamsız AI Rüya Günlüğü
 
-Omen, kullanıcıların rüyalarını kaydetmesine, yapay zekâ destekli yorumlar almasına ve rüyalarından esinlenen özgün görseller oluşturmasına yardımcı olan Android odaklı bir mobil uygulamadır.
+Omen, kullanıcıların rüyalarını kaydetmesine, yapay zekâ destekli yorumlar almasına ve rüyalarından esinlenen özgün görseller oluşturmasına yardımcı olan Android ve iPhone için bir mobil uygulamadır.
 
 [![React Native](https://img.shields.io/badge/React%20Native-0.81-61DAFB?logo=react&logoColor=white)](https://reactnative.dev/)
 [![Expo](https://img.shields.io/badge/Expo-SDK%2054-000020?logo=expo&logoColor=white)](https://expo.dev/)
@@ -89,7 +89,7 @@ Mobil istemci hiçbir zaman Gemini API anahtarına veya Firebase servis hesabın
 | Ödeme | Google Play Billing (`expo-iap`) ve Google Play Developer API |
 | Yapay zekâ | Google Gemini (`gemini-3.5-flash-lite`) |
 | Test ve kalite | TypeScript, ESLint, Vitest |
-| Dağıtım | EAS Build, Android App Bundle, Google Play |
+| Dağıtım | EAS Build, Google Play, App Store |
 
 ## Güvenlik ve gizlilik
 
@@ -108,6 +108,7 @@ Mobil istemci hiçbir zaman Gemini API anahtarına veya Firebase servis hesabın
 Yayınlanan yasal sayfalar:
 
 - [Gizlilik Politikası](https://omen-proxy.shnkadir.workers.dev/privacy)
+- [Destek](https://omen-proxy.shnkadir.workers.dev/support)
 - [Hesap ve Veri Silme](https://omen-proxy.shnkadir.workers.dev/delete-account)
 
 ## Proje yapısı
@@ -123,7 +124,7 @@ Yayınlanan yasal sayfalar:
 ├── cloudflare-worker/      # Güvenli backend ve AI uçları
 ├── firestore.rules         # Firestore erişim kuralları
 ├── firestore.indexes.json  # Firestore bileşik indeksleri
-├── app.json                # Expo ve Android yapılandırması
+├── app.json                # Expo, Android ve iOS yapılandırması
 └── eas.json                # EAS build profilleri
 ```
 
@@ -192,7 +193,7 @@ firebase deploy --only "firestore:rules,firestore:indexes"
 eas build --platform android --profile production
 ```
 
-Ayrıntılı yayın kontrol listesi için [PLAY_RELEASE_CHECKLIST.md](PLAY_RELEASE_CHECKLIST.md) dosyasına bakın.
+Ayrıntılı yayın kontrol listeleri: [Google Play](PLAY_RELEASE_CHECKLIST.md) ve [App Store](APP_STORE_CHECKLIST.md).
 
 ## Paket kimliği
 

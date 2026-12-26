@@ -1,0 +1,70 @@
+name: iPhone test
+
+# Opens a finished EAS build of the "ios-simulator" profile on an iPhone simulator, follows
+# .maestro/iphone.yaml and keeps App Store sized screenshots. Start it by hand with:
+# gh workflow run iphone-test.yml --ref <branch> -f build_url=<application archive URL>
+on:
+  workflow_dispatch:
+    inputs:
+      build_url:
+        description: Application archive URL of the simulator build
+        required: true
+  push:
+    branches: ["feat/ios-**"]
+    paths: [".maestro/**", ".github/workflows/iphone-test.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    # GitHub is often short of one kind of Mac, so both are tried.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      BUILD_URL: ${{ inputs.build_url || 'https://expo.dev/artifacts/eas/j2xHHWcw1hBp8i_7Cz54QIUwy2EyMpLJiqA01Kl9TIo.tar.gz' }}
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "420000"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the app
+        run: |
+          mkdir "$RUNNER_TEMP/build"
+          curl -fsSL "$BUILD_URL" | tar -xz -C "$RUNNER_TEMP/build"
+          echo "APP=$(ls -d "$RUNNER_TEMP"/build/*.app)" >> "$GITHUB_ENV"
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Start an iPhone
+        run: |
+          DEVICE=$(xcrun simctl create omen "iPhone 17 Pro Max")
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          xcrun simctl install "$DEVICE" "$APP"
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+      - name: Follow the test steps
+        run: |
+          mkdir -p shots
+          xcrun simctl io "$DEVICE" recordVideo --codec h264 shots/test.mp4 &
+          trap "kill -INT $!; wait $! || true" EXIT
+          maestro --device "$DEVICE" test --test-output-dir "$PWD/shots" --debug-output "$PWD/debug" .maestro/iphone.yaml
+      - name: Record the last screen and app log
+        if: always()
+        run: |
+          mkdir -p shots
+          xcrun simctl io "$DEVICE" screenshot shots/last-screen.png || true
+          xcrun simctl spawn "$DEVICE" log show --last 10m --style compact --predicate 'process == "Omen"' 2>/dev/null | grep -v 'com.apple.dt.xctest' | grep -iE ' E | F |crash|javascript' | tail -200 > shots/app.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-screens-${{ matrix.os }}
+          path: |
+            shots
+            debug
+          retention-days: 7

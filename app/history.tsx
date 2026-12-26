@@ -4,11 +4,13 @@ import { collection, deleteDoc, doc, getDocsFromServer, limit, orderBy, query, w
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useAuth } from "../context/AuthContext";
+import { useTopSpacing } from "../hooks/useTopSpacing";
 import { db } from "../utils/firebaseConfig";
 import { DreamRecord, formatDreamDate, toDreamRecord } from "../utils/insights";
 
 export default function HistoryScreen() {
   const { user } = useAuth();
+  const topSpacing = useTopSpacing(52);
   const router = useRouter();
   const [items, setItems] = useState<DreamRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +52,7 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: topSpacing }]}>
         <TouchableOpacity accessibilityLabel="Geri" onPress={() => router.back()}><Ionicons name="arrow-back" size={27} color="#c084fc" /></TouchableOpacity>
         <Text style={styles.title}>Rüya Geçmişim</Text>
         <View style={{ width: 27 }} />
@@ -85,7 +87,7 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#120a1f" },
-  header: { paddingTop: 52, paddingHorizontal: 22, paddingBottom: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "rgba(192,132,252,.2)" },
+  header: { paddingHorizontal: 22, paddingBottom: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "rgba(192,132,252,.2)" },
   title: { color: "#fff", fontSize: 20, fontWeight: "800" },
   loader: { flex: 1 },
   list: { padding: 18, paddingBottom: 40, flexGrow: 1 },

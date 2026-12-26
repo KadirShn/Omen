@@ -1,0 +1,76 @@
+# Opens the iPhone app as a new guest and has one real dream interpreted.
+# Every run uses one analysis of the live server and leaves one guest account behind.
+appId: com.kadirshn.omenn
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Rüyamı Yorumla.*"
+    timeout: 60000
+- takeScreenshot: 1-home
+- tapOn:
+    point: "50%,29%"
+- inputText: "Dolunayın aydınlattığı sakin bir denizin üzerinde yürüyordum. Uzakta beyaz bir kapı vardı. Kapıyı açınca kendimi çocukluğumun geçtiği bahçede buldum."
+- takeScreenshot: 2-keyboard
+# Closes the keyboard: the line under the title.
+- tapOn:
+    point: "50%,14%"
+- takeScreenshot: 3-dream
+- tapOn: "Rüyamı Yorumla.*"
+- extendedWaitUntil:
+    visible: "Rüyan yapay zekâ ile yorumlanır"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 4-consent
+- tapOn: "İzin Ver ve Yorumla"
+# The loading screen is often gone before the test can look for it; see test.mp4.
+- takeScreenshot: 5-loading
+- extendedWaitUntil:
+    visible: "BASKIN DUYGU"
+    timeout: 90000
+- takeScreenshot: 6-after-analysis
+- scrollUntilVisible:
+    element: "BASKIN DUYGU"
+    centerElement: true
+- takeScreenshot: 7-result
+- scrollUntilVisible:
+    element: "SEMBOL HARİTASI"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 8-symbols
+- scrollUntilVisible:
+    element: "BUGÜN DENE"
+- takeScreenshot: 9-insight
+- scrollUntilVisible:
+    element: "AI çıktısını bildir"
+    timeout: 40000
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: 10-image
+# The free image service is often busy; ask once more and give it time.
+- runFlow:
+    when:
+      visible: "Görseli tekrar dene"
+    commands:
+      - tapOn: "Görseli tekrar dene"
+- extendedWaitUntil:
+    notVisible: "Rüya vizyonu şekilleniyor.*"
+    timeout: 170000
+    optional: true
+- scrollUntilVisible:
+    element: "AI çıktısını bildir"
+- waitForAnimationToEnd
+- takeScreenshot: 10b-image
+- tapOn: "AI çıktısını bildir"
+- waitForAnimationToEnd
+- takeScreenshot: 11-report
+- tapOn: "Vazgeç"
+- scrollUntilVisible:
+    element: "Profil"
+    direction: UP
+    timeout: 40000
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible: "Kayıt Ol ve Bağla"
+    timeout: 10000
+- takeScreenshot: 12-auth

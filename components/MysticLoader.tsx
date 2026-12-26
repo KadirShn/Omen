@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Modal } from 'react-native';
+import { BackHandler, View, Text, StyleSheet } from 'react-native';
 import Animated, { 
   useSharedValue, 
   useAnimatedStyle, 
@@ -11,18 +11,20 @@ import Animated, {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 const MYSTIC_PHRASES = [
-  "Yıldızlara danışılıyor...",
-  "Geleceğin perdeleri aralanıyor...",
-  "Ruhun fısıltıları dinleniyor...",
-  "Evrenin enerjisi rüyanı yorumluyor...",
+  "Rüyan dikkatle okunuyor...",
+  "Semboller bir araya getiriliyor...",
+  "Duyguların izi sürülüyor...",
+  "Olası anlamlar yorumlanıyor...",
   "Zihninin derinliklerine bakılıyor...",
-  "Mistik güçler cevap arıyor..."
+  "Sana bir düşünme sorusu hazırlanıyor..."
 ];
 
 interface MysticLoaderProps {
   visible: boolean;
 }
 
+// Not a Modal: iOS refuses to open one while another (the consent question) is still closing.
+// Render it last, so it covers the whole screen.
 export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
   const [phraseIndex, setPhraseIndex] = useState(0);
   
@@ -62,6 +64,12 @@ export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
     }
   }, [pulse, rotation, visible]);
 
+  useEffect(() => {
+    if (!visible) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [visible]);
+
   const animatedCircleStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],
   }));
@@ -73,8 +81,7 @@ export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
   if (!visible) return null;
 
   return (
-    <Modal transparent animationType="fade" visible={visible}>
-      <View style={styles.overlay}>
+    <View accessibilityViewIsModal style={styles.overlay}>
         <View style={styles.container}>
           {/* Magic Circle Ring */}
           <Animated.View style={[styles.magicRing, animatedCircleStyle]}>
@@ -94,14 +101,15 @@ export const MysticLoader: React.FC<MysticLoaderProps> = ({ visible }) => {
             <Text style={styles.phrase}>{MYSTIC_PHRASES[phraseIndex]}</Text>
           </View>
         </View>
-      </View>
-    </Modal>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    elevation: 20,
     backgroundColor: 'rgba(0, 0, 0, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',

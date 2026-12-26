@@ -16,11 +16,29 @@
       "environment": "production",
       "android": {
         "buildType": "app-bundle"
+      },
+      "ios": {
+        "image": "sdk-54"
+      }
+    },
+    "ios-simulator": {
+      "extends": "production",
+      "autoIncrement": false,
+      "withoutCredentials": true,
+      "ios": {
+        "image": "sdk-54",
+        "simulator": true
       }
     }
   },
   "submit": {
     "production": {
+      "ios": {
+        "appName": "Omen: Rüya Günlüğü",
+        "sku": "omen-ios",
+        "language": "tr",
+        "ascAppId": "6852526552"
+      },
       "android": {
         "track": "production",
         "releaseStatus": "completed"

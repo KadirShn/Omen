@@ -5,11 +5,13 @@ import { ActivityIndicator, Linking, ScrollView, StatusBar, StyleSheet, Text, To
 import { useAuth } from "../context/AuthContext";
 import { usePurchases } from "../context/PurchasesContext";
 import { useCredits } from "../hooks/useCredits";
+import { useTopSpacing } from "../hooks/useTopSpacing";
 import { legalUrls } from "../utils/api";
 import { CreditOffer } from "../utils/creditPacks";
 
 export default function CreditsScreen() {
   const { isAnonymous } = useAuth();
+  const topSpacing = useTopSpacing(52);
   const { credits, purchasedCredits, salesEnabled } = useCredits();
   const { buyingId, loadOffers, buy, checkPurchases } = usePurchases();
   const router = useRouter();
@@ -39,7 +41,7 @@ export default function CreditsScreen() {
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: topSpacing }]}>
         <TouchableOpacity accessibilityLabel="Geri" accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={27} color="#c084fc" />
         </TouchableOpacity>
@@ -81,10 +83,12 @@ export default function CreditsScreen() {
           )}
 
           <View style={styles.facts}>
-            <Fact icon="infinite-outline" text="Satın alınan kredilerin süresi dolmaz." />
-            <Fact icon="gift-outline" text="Önce ücretsiz kredin kullanılır; günlük yenileme aynen devam eder." />
             <Fact icon="refresh-outline" text="Analiz tamamlanamazsa kredin iade edilir." />
-            <Fact icon="lock-closed-outline" text="Ödemeyi Google Play alır; kart bilgilerin Omen'e ulaşmaz." />
+            {salesEnabled && <>
+              <Fact icon="infinite-outline" text="Satın alınan kredilerin süresi dolmaz." />
+              <Fact icon="gift-outline" text="Önce ücretsiz kredin kullanılır; günlük yenileme aynen devam eder." />
+              <Fact icon="lock-closed-outline" text="Ödemeyi Google Play alır; kart bilgilerin Omen'e ulaşmaz." />
+            </>}
           </View>
 
           {!isAnonymous && salesEnabled && (
@@ -166,7 +170,7 @@ function Message({ text, action, onPress }: { text: string; action?: string; onP
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#120a1f" },
-  header: { paddingTop: 52, paddingHorizontal: 22, paddingBottom: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "rgba(192,132,252,.2)" },
+  header: { paddingHorizontal: 22, paddingBottom: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "rgba(192,132,252,.2)" },
   title: { color: "#fff", fontSize: 20, fontWeight: "800" },
   loader: { flex: 1 },
   content: { padding: 18, paddingBottom: 48, gap: 14 },

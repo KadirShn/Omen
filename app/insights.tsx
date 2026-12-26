@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { MoodChart } from "../components/MoodChart";
 import { useAuth } from "../context/AuthContext";
+import { useTopSpacing } from "../hooks/useTopSpacing";
 import { db } from "../utils/firebaseConfig";
 import {
   buildInsights, DreamRecord, formatDreamDate, formatScore, InsightPeriod, Insights, SymbolInsight, toDreamRecord,
@@ -26,6 +27,7 @@ const MAX_SYMBOLS = 30;
 
 export default function InsightsScreen() {
   const { user } = useAuth();
+  const topSpacing = useTopSpacing(52);
   const router = useRouter();
   const [dreams, setDreams] = useState<DreamRecord[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -58,7 +60,7 @@ export default function InsightsScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: topSpacing }]}>
         <TouchableOpacity accessibilityLabel="Geri" hitSlop={10} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={27} color="#c084fc" />
         </TouchableOpacity>
@@ -230,7 +232,7 @@ function Message({ icon, text, action, onPress }: {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#120a1f" },
-  header: { paddingTop: 52, paddingHorizontal: 22, paddingBottom: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "rgba(192,132,252,.2)" },
+  header: { paddingHorizontal: 22, paddingBottom: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "rgba(192,132,252,.2)" },
   title: { color: "#fff", fontSize: 20, fontWeight: "800" },
   loader: { flex: 1 },
   content: { padding: 18, paddingBottom: 48, gap: 14 },
