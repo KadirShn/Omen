@@ -18,6 +18,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { AiConsentModal } from "../components/AiConsentModal";
 import { DreamResultCard } from "../components/DreamResultCard";
@@ -42,6 +43,7 @@ export default function IndexScreen() {
   } = useAuth();
   const router = useRouter();
   const isFocused = useIsFocused();
+  const { top: statusBarHeight } = useSafeAreaInsets();
   const topSpacing = useTopSpacing(48);
   const { hasConsent, giveConsent } = useAiConsent();
   const { t } = useTranslation();
@@ -211,6 +213,8 @@ export default function IndexScreen() {
         onClose={() => setIsReportMenuOpen(false)}
       />
       <StatusBar barStyle="light-content" />
+      {/* Keeps scrolled text from showing behind the clock. */}
+      <View pointerEvents="none" style={[styles.statusBarCover, { height: statusBarHeight }]} />
 
       <TouchableOpacity
         accessibilityLabel="Profil"
@@ -243,6 +247,7 @@ export default function IndexScreen() {
             placeholder="Ne gördün? Rüyanı anlat…"
             placeholderTextColor="rgba(255,255,255,0.35)"
             multiline
+            spellCheck={false}
             maxLength={3000}
             value={dream}
             onChangeText={(text) => {
@@ -340,7 +345,8 @@ export default function IndexScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#120a1f" },
   scrollContainer: { flexGrow: 1, padding: 24, paddingBottom: 48 },
-  profileButton: { position: "absolute", right: 24, zIndex: 10 },
+  statusBarCover: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 9, backgroundColor: "#120a1f" },
+  profileButton: { position: "absolute", right: 24, zIndex: 10, borderRadius: 19, backgroundColor: "#120a1f" },
   notificationDot: { position: "absolute", top: 1, right: 1, width: 12, height: 12, borderRadius: 6, backgroundColor: "#ff0055", borderWidth: 2, borderColor: "#120a1f" },
   headerTitle: { fontSize: 36, fontWeight: "900", color: "#e8dcf8", textAlign: "center", letterSpacing: 2, textShadowColor: "rgba(108,46,156,.8)", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 10 },
   brandRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 9 },

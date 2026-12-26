@@ -366,6 +366,8 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(192, 132, 252, 0.9)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 25,
+    // iOS cuts the glow off at the text's own box.
+    ...(Platform.OS === 'ios' && { padding: 40, margin: -40 }),
   },
   glowUnderline: {
     width: 40,

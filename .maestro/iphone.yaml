@@ -22,8 +22,9 @@ appId: com.kadirshn.omenn
 - waitForAnimationToEnd
 - takeScreenshot: 4-consent
 - tapOn: "İzin Ver ve Yorumla"
-- waitForAnimationToEnd:
-    timeout: 1500
+- extendedWaitUntil:
+    visible: "(Rüyan dikkatle okunuyor|Semboller bir araya|Duyguların izi|Olası anlamlar|Zihninin derinliklerine|Sana bir düşünme).*"
+    timeout: 8000
 - takeScreenshot: 5-loading
 - extendedWaitUntil:
     visible: "BASKIN DUYGU"
@@ -48,6 +49,20 @@ appId: com.kadirshn.omenn
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: 10-image
+# The free image service is often busy; ask once more and give it time.
+- runFlow:
+    when:
+      visible: "Görseli tekrar dene"
+    commands:
+      - tapOn: "Görseli tekrar dene"
+- extendedWaitUntil:
+    notVisible: "Rüya vizyonu şekilleniyor.*"
+    timeout: 170000
+    optional: true
+- scrollUntilVisible:
+    element: "AI çıktısını bildir"
+- waitForAnimationToEnd
+- takeScreenshot: 10b-image
 - tapOn: "AI çıktısını bildir"
 - waitForAnimationToEnd
 - takeScreenshot: 11-report
@@ -57,5 +72,7 @@ appId: com.kadirshn.omenn
     direction: UP
     timeout: 40000
 - tapOn: "Profil"
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Kayıt Ol ve Bağla"
+    timeout: 10000
 - takeScreenshot: 12-auth
