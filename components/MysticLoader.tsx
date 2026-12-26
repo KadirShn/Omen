@@ -11,12 +11,12 @@ import Animated, {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 const MYSTIC_PHRASES = [
-  "Yıldızlara danışılıyor...",
-  "Geleceğin perdeleri aralanıyor...",
-  "Ruhun fısıltıları dinleniyor...",
-  "Evrenin enerjisi rüyanı yorumluyor...",
+  "Rüyan dikkatle okunuyor...",
+  "Semboller bir araya getiriliyor...",
+  "Duyguların izi sürülüyor...",
+  "Olası anlamlar yorumlanıyor...",
   "Zihninin derinliklerine bakılıyor...",
-  "Mistik güçler cevap arıyor..."
+  "Sana bir düşünme sorusu hazırlanıyor..."
 ];
 
 interface MysticLoaderProps {

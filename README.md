@@ -108,6 +108,7 @@ Mobil istemci hiçbir zaman Gemini API anahtarına veya Firebase servis hesabın
 Yayınlanan yasal sayfalar:
 
 - [Gizlilik Politikası](https://omen-proxy.shnkadir.workers.dev/privacy)
+- [Destek](https://omen-proxy.shnkadir.workers.dev/support)
 - [Hesap ve Veri Silme](https://omen-proxy.shnkadir.workers.dev/delete-account)
 
 ## Proje yapısı

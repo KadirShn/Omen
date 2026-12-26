@@ -2,8 +2,9 @@
   "expo": {
     "name": "Omen",
     "slug": "Omen",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "platforms": [
+      "ios",
       "android"
     ],
     "orientation": "portrait",
@@ -15,6 +16,20 @@
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#1a1a2e"
+    },
+    "ios": {
+      "bundleIdentifier": "com.kadirshn.omenn",
+      "supportsTablet": false,
+      "icon": "./assets/images/icon.png",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "tr",
+        "CFBundleLocalizations": [
+          "tr"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {

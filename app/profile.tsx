@@ -4,16 +4,18 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Href, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
-import { ActivityIndicator, Alert, Linking, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { DeleteAccountModal } from "../components/DeleteAccountModal";
 import { useAuth } from "../context/AuthContext";
 import { useCredits } from "../hooks/useCredits";
+import { useTopSpacing } from "../hooks/useTopSpacing";
 import { deleteAccountAndData, legalUrls } from "../utils/api";
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const { credits, purchasedCredits, salesEnabled } = useCredits();
   const router = useRouter();
+  const topSpacing = useTopSpacing(42);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -90,11 +92,11 @@ export default function ProfileScreen() {
           onClose={() => setIsDeleteModalOpen(false)}
         />
       )}
-      <TouchableOpacity accessibilityLabel="Geri" style={styles.backButton} onPress={() => router.back()}>
+      <TouchableOpacity accessibilityLabel="Geri" style={[styles.backButton, { top: topSpacing }]} onPress={() => router.back()}>
         <Ionicons name="arrow-back" size={27} color="#c084fc" />
       </TouchableOpacity>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: topSpacing + 63 }]}>
         <Ionicons name="person-circle" size={88} color="#e8dcf8" />
         <Text style={styles.title}>Rüya Gözcüsü</Text>
         <Text style={styles.versionBadge}>OMEN 2.0 · REKLAMSIZ</Text>
@@ -139,9 +141,9 @@ function MenuButton({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyp
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000" },
-  backButton: { position: "absolute", top: 42, left: 22, zIndex: 10, width: 42, height: 42, justifyContent: "center", alignItems: "center", borderRadius: 21, backgroundColor: "rgba(26,11,46,.75)", borderWidth: 1, borderColor: "rgba(192,132,252,.3)" },
-  content: { alignItems: "center", paddingHorizontal: 28, paddingTop: 105, paddingBottom: 50 },
-  title: { fontSize: 29, fontFamily: "serif", color: "#fff", letterSpacing: 3, marginTop: 6 },
+  backButton: { position: "absolute", left: 22, zIndex: 10, width: 42, height: 42, justifyContent: "center", alignItems: "center", borderRadius: 21, backgroundColor: "rgba(26,11,46,.75)", borderWidth: 1, borderColor: "rgba(192,132,252,.3)" },
+  content: { alignItems: "center", paddingHorizontal: 28, paddingBottom: 50 },
+  title: { fontSize: 29, fontFamily: Platform.OS === "ios" ? "Georgia" : "serif", color: "#fff", letterSpacing: 3, marginTop: 6 },
   versionBadge: { color: "#c084fc", fontSize: 10, fontWeight: "900", letterSpacing: 1.5, marginTop: 10 },
   email: { fontSize: 14, color: "rgba(255,255,255,.55)", marginTop: 8, marginBottom: 24 },
   statsCard: { width: "100%", backgroundColor: "rgba(20,10,30,.75)", borderWidth: 1, borderColor: "rgba(192,132,252,.35)", borderRadius: 18, paddingVertical: 18, alignItems: "center", marginBottom: 22 },

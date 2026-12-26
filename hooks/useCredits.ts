@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
+import { Platform } from "react-native";
 import { useAuth } from "../context/AuthContext";
 import { claimDailyCredit } from "../utils/api";
 import { db } from "../utils/firebaseConfig";
@@ -24,7 +25,8 @@ export const useCredits = () => {
       .then((status) => {
         setCredits(status.credits);
         setPurchasedCredits(status.purchasedCredits ?? 0);
-        setSalesEnabled(status.salesEnabled === true);
+        // Packs are sold only through Google Play; the App Store forbids other ways to pay.
+        setSalesEnabled(status.salesEnabled === true && Platform.OS === "android");
         setNextRefreshAt(status.nextRefreshAt);
       })
       .catch((requestError) => {

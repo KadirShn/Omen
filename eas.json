@@ -16,6 +16,18 @@
       "environment": "production",
       "android": {
         "buildType": "app-bundle"
+      },
+      "ios": {
+        "image": "sdk-54"
+      }
+    },
+    "ios-simulator": {
+      "extends": "production",
+      "autoIncrement": false,
+      "withoutCredentials": true,
+      "ios": {
+        "image": "sdk-54",
+        "simulator": true
       }
     }
   },

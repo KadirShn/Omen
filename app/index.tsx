@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -18,12 +19,15 @@ import {
   View,
 } from "react-native";
 import { useTranslation } from "react-i18next";
+import { AiConsentModal } from "../components/AiConsentModal";
 import { DreamResultCard } from "../components/DreamResultCard";
 import { EnergyBar } from "../components/EnergyBar";
 import { MysticLoader } from "../components/MysticLoader";
 import { ReportMenu } from "../components/ReportMenu";
 import { useAuth } from "../context/AuthContext";
+import { useAiConsent } from "../hooks/useAiConsent";
 import { useCredits } from "../hooks/useCredits";
+import { useTopSpacing } from "../hooks/useTopSpacing";
 import { AnalysisFocus, analyzeDreamApi, ApiError, DreamAnalysis, reportAiContent } from "../utils/api";
 import { db } from "../utils/firebaseConfig";
 
@@ -38,6 +42,8 @@ export default function IndexScreen() {
   } = useAuth();
   const router = useRouter();
   const isFocused = useIsFocused();
+  const topSpacing = useTopSpacing(48);
+  const { hasConsent, giveConsent } = useAiConsent();
   const { t } = useTranslation();
   const {
     credits,
@@ -52,6 +58,7 @@ export default function IndexScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [isCooldown, setIsCooldown] = useState(false);
+  const [isConsentOpen, setIsConsentOpen] = useState(false);
   const [isReportMenuOpen, setIsReportMenuOpen] = useState(false);
   const [focus, setFocus] = useState<AnalysisFocus>("general");
 
@@ -97,7 +104,7 @@ export default function IndexScreen() {
     return messages[error.code] ?? t("index.errors.fallback");
   };
 
-  const analyzeDream = async () => {
+  const analyzeDream = async (hasJustConsented = false) => {
     setErrorMsg("");
     const normalizedDream = dream.trim();
 
@@ -116,6 +123,10 @@ export default function IndexScreen() {
     }
     if (!user) {
       setErrorMsg(t("index.errors.noConnection"));
+      return;
+    }
+    if (!hasConsent && !hasJustConsented) {
+      setIsConsentOpen(true);
       return;
     }
     const network = await NetInfo.fetch();
@@ -184,6 +195,16 @@ export default function IndexScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.container}>
       <MysticLoader visible={isLoading} />
+      <AiConsentModal
+        visible={isConsentOpen}
+        onAccept={() => {
+          giveConsent();
+          setIsConsentOpen(false);
+          // iOS cannot show the loading modal until this one has finished closing.
+          setTimeout(() => void analyzeDream(true), Platform.OS === "ios" ? 500 : 0);
+        }}
+        onClose={() => setIsConsentOpen(false)}
+      />
       <ReportMenu
         visible={isReportMenuOpen}
         onSelect={reportResult}
@@ -194,14 +215,14 @@ export default function IndexScreen() {
       <TouchableOpacity
         accessibilityLabel="Profil"
         accessibilityRole="button"
-        style={styles.profileButton}
+        style={[styles.profileButton, { top: topSpacing }]}
         onPress={() => router.push(isAnonymous ? "/auth" : "/profile")}
       >
         <Ionicons name="person-circle-outline" size={38} color="#e8dcf8" />
         {isAnonymous && <View style={styles.notificationDot} />}
       </TouchableOpacity>
 
-      <ScrollView contentContainerStyle={styles.scrollContainer} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.scrollContainer, { paddingTop: topSpacing + 14 }]} keyboardShouldPersistTaps="handled">
         <View style={styles.brandRow}>
           <Text style={styles.headerTitle}>🔮 Omen</Text>
           <Text style={styles.versionBadge}>2.0</Text>
@@ -211,7 +232,7 @@ export default function IndexScreen() {
         <View style={styles.noticeCard}>
           <Ionicons name="information-circle-outline" size={18} color="#c084fc" />
           <Text style={styles.noticeText}>
-            AI yorumları eğlence ve kişisel farkındalık içindir; tıbbi tanı veya kesin kehanet değildir.
+            AI yorumları eğlence ve kişisel farkındalık içindir; tıbbi tanı veya gelecek tahmini değildir.
           </Text>
         </View>
 
@@ -266,7 +287,7 @@ export default function IndexScreen() {
           accessibilityRole="button"
           accessibilityState={{ disabled: isLoading || isAuthLoading }}
           style={[styles.button, (isLoading || isAuthLoading) && styles.buttonDisabled]}
-          onPress={user ? analyzeDream : retryAnonymousSignIn}
+          onPress={user ? () => analyzeDream() : retryAnonymousSignIn}
           disabled={isLoading || isAuthLoading}
         >
           {isLoading || isAuthLoading ? (
@@ -278,7 +299,7 @@ export default function IndexScreen() {
             </View>
           ) : (
             <Text style={styles.buttonText}>
-              {user ? "Kehaneti Al ✨" : "Oturumu Yeniden Dene"}
+              {user ? "Rüyamı Yorumla ✨" : "Oturumu Yeniden Dene"}
             </Text>
           )}
         </TouchableOpacity>
@@ -318,8 +339,8 @@ export default function IndexScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#120a1f" },
-  scrollContainer: { flexGrow: 1, padding: 24, paddingTop: 62, paddingBottom: 48 },
-  profileButton: { position: "absolute", top: 48, right: 24, zIndex: 10 },
+  scrollContainer: { flexGrow: 1, padding: 24, paddingBottom: 48 },
+  profileButton: { position: "absolute", right: 24, zIndex: 10 },
   notificationDot: { position: "absolute", top: 1, right: 1, width: 12, height: 12, borderRadius: 6, backgroundColor: "#ff0055", borderWidth: 2, borderColor: "#120a1f" },
   headerTitle: { fontSize: 36, fontWeight: "900", color: "#e8dcf8", textAlign: "center", letterSpacing: 2, textShadowColor: "rgba(108,46,156,.8)", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 10 },
   brandRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 9 },
