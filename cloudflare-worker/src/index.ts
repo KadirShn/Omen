@@ -5,9 +5,11 @@ import {
   createDocument,
   deleteFirebaseAccount,
   FirebaseEnv,
+  getDocument,
   mutateDocument,
 } from "./firebase";
 import { hash } from "./hash";
+import { findBlockedContent, findUnsafeAnswer, isRestricted, recordViolation, safeScene } from "./moderation";
 import { reclaimVoidedPurchases, redeemPurchase } from "./purchases";
 
 interface Env extends FirebaseEnv {
@@ -382,6 +384,24 @@ export async function decryptImagePrompt(secret: string, token: string): Promise
   return payload.prompt;
 }
 
+const readableText = (analysis: DreamAnalysis) => [
+  analysis.interpretation, analysis.primaryEmotion, ...analysis.archetypes,
+  ...analysis.symbols.flatMap(({ name, meaning }) => [name, meaning]),
+  analysis.reflectionQuestion, analysis.actionStep, analysis.recurringPattern,
+].join("\n");
+
+// Runs before a credit or an AI call is spent.
+async function enforceContentRules(env: Env, user: AuthenticatedUser, dream: string) {
+  const profile = await getDocument(env, `users/${user.uid}`);
+  if (profile && isRestricted(profile.data)) throw new Error("ACCOUNT_RESTRICTED");
+  const category = findBlockedContent(dream);
+  if (!category) return;
+  // Only the category is logged, never the text.
+  console.warn("[Moderation] Dream refused", category);
+  await mutateDocument(env, `users/${user.uid}`, initialUser(user), (current) => recordViolation(current));
+  throw new Error("CONTENT_BLOCKED");
+}
+
 async function runAnalysis(
   env: Env,
   user: AuthenticatedUser,
@@ -395,6 +415,12 @@ async function runAnalysis(
   try {
     await enforceAiBudget(env, user, network, reservation);
     analysis = await callGemini(env, input.dream, input.previousDream, input.focus);
+    const category = findUnsafeAnswer(readableText(analysis));
+    if (category) {
+      console.warn("[Moderation] Answer withheld", category);
+      throw new Error("CONTENT_BLOCKED");
+    }
+    analysis = { ...analysis, gorsel_betimleme: safeScene(analysis.gorsel_betimleme) };
     imageToken = await encryptImagePrompt(env.IMAGE_TOKEN_KEY, `${analysis.gorsel_betimleme}, mystical dreamlike digital art, scenery, no people, no text, non-graphic, teen safe`);
   } catch (error) {
     await refundCredit(env, user, reservation);
@@ -423,9 +449,9 @@ async function handleAnalyze(request: Request, env: Env, ctx: ExecutionContext) 
   requireVerifiedEmail(user);
   const body = await readJson(request);
   const dream = typeof body.dream === "string" ? body.dream.trim() : "";
-  const previousDream = typeof body.previousDream === "string" ? body.previousDream.trim() : "";
+  const givenPrevious = typeof body.previousDream === "string" ? body.previousDream.trim() : "";
   const focus: AnalysisFocus = body.focus === "emotions" || body.focus === "symbols" ? body.focus : "general";
-  if (dream.length < 10 || dream.length > 3000 || previousDream.length > 3000) throw new Error("INVALID_DREAM");
+  if (dream.length < 10 || dream.length > 3000 || givenPrevious.length > 3000) throw new Error("INVALID_DREAM");
   if (env.AI_ENABLED === "false") throw new Error("AI_UNAVAILABLE");
 
   const network = clientNetwork(request);
@@ -433,6 +459,9 @@ async function handleAnalyze(request: Request, env: Env, ctx: ExecutionContext) 
     enforceRateLimit(env, `analysis-user:${user.uid}`, 10, 10 * 60_000),
     enforceRateLimit(env, `analysis-ip:${network}`, 20, 10 * 60_000),
   ]);
+  await enforceContentRules(env, user, dream);
+  // An old entry from the history only adds context, so it is left out, not punished.
+  const previousDream = findBlockedContent(givenPrevious) ? "" : givenPrevious;
   const work = runAnalysis(env, user, network, new URL(request.url).origin, { dream, previousDream, focus });
   // Finish (and refund if needed) even when the app disconnects.
   ctx.waitUntil(work.catch(() => undefined));
@@ -562,7 +591,7 @@ function legalPage(title: string, content: string) {
 
 function privacyPage(env: Env) {
   const email = escapeHtml(env.SUPPORT_EMAIL);
-  return legalPage("Omen Gizlilik Politikası", `<p>Son güncelleme: 26 Aralık 2026</p><div class="card"><h2>Topladığımız veriler</h2><p>Hesap e-postası, anonim kullanıcı kimliği, yazdığınız rüya metinleri, oluşturulan analizler ve kredi bakiyesi işlenir. Kredi paketi satın alırsanız Google Play sipariş numarası, satın alınan paket ve tarihi de saklanır; kart veya banka bilgileriniz bize ulaşmaz, ödemeyi Google Play alır. Kötüye kullanımı önlemek için IP adresinizin kendisi değil, anahtarlı bir özeti en fazla birkaç gün tutulur.</p></div><h2>Verileri neden kullanıyoruz?</h2><p>Rüya analizi ve görsel üretmek, geçmişinizi saklamak, günlük kredi sağlamak, satın alımları doğrulayıp hesabınıza işlemek ve kötüye kullanımı önlemek için.</p><h2>Hizmet sağlayıcılar</h2><p>Google Firebase, Google Play, Google Gemini, Pollinations.ai ve Cloudflare kullanılır. Rüya metniniz ve varsa bir önceki rüyanız Gemini'ye; metinden türetilen güvenli görsel açıklaması Pollinations.ai'ye iletilir. Uygulama ilk analizden önce bunun için izninizi ister. Google, gönderilen metinleri hizmetlerini geliştirmek için kullanabilir; rüyanıza gerçek isim, adres veya telefon yazmayın. Omen 2.0 ve sonrası reklam göstermez ve reklam SDK'sı kullanmaz. Önceki sürümlerdeki ödüllü reklamlar Google AdMob ile gösterilir; bu sürümlerde ödülü doğrulamak için kullanıcı kimliğiniz ve reklam işlem numarası işlenir.</p><h2>Saklama ve silme</h2><p>Veriler hesabınız aktif olduğu sürece saklanır. Uygulama profilinden hesabınızı anında silebilir veya <a href="/delete-account">web silme talebi</a> gönderebilirsiniz.</p><h2>İletişim</h2><p><a href="mailto:${email}">${email}</a></p>`);
+  return legalPage("Omen Gizlilik Politikası", `<p>Son güncelleme: 31 Aralık 2026</p><div class="card"><h2>Topladığımız veriler</h2><p>Hesap e-postası, anonim kullanıcı kimliği, yazdığınız rüya metinleri, oluşturulan analizler ve kredi bakiyesi işlenir. Kredi paketi satın alırsanız Google Play sipariş numarası, satın alınan paket ve tarihi de saklanır; kart veya banka bilgileriniz bize ulaşmaz, ödemeyi Google Play alır. Kötüye kullanımı önlemek için IP adresinizin kendisi değil, anahtarlı bir özeti en fazla birkaç gün tutulur. Güvenlik kurallarına takılan isteklerin metni değil, yalnızca zamanı hesabınızda saklanır; tekrarlanan ihlallerde analiz özelliği durdurulur.</p></div><h2>Verileri neden kullanıyoruz?</h2><p>Rüya analizi ve görsel üretmek, geçmişinizi saklamak, günlük kredi sağlamak, satın alımları doğrulayıp hesabınıza işlemek ve kötüye kullanımı önlemek için.</p><h2>Hizmet sağlayıcılar</h2><p>Google Firebase, Google Play, Google Gemini, Pollinations.ai ve Cloudflare kullanılır. Rüya metniniz ve varsa bir önceki rüyanız Gemini'ye; metinden türetilen güvenli görsel açıklaması Pollinations.ai'ye iletilir. Uygulama ilk analizden önce bunun için izninizi ister. Google, gönderilen metinleri hizmetlerini geliştirmek için kullanabilir; rüyanıza gerçek isim, adres veya telefon yazmayın. Omen 2.0 ve sonrası reklam göstermez ve reklam SDK'sı kullanmaz. Önceki sürümlerdeki ödüllü reklamlar Google AdMob ile gösterilir; bu sürümlerde ödülü doğrulamak için kullanıcı kimliğiniz ve reklam işlem numarası işlenir.</p><h2>Saklama ve silme</h2><p>Veriler hesabınız aktif olduğu sürece saklanır. Uygulama profilinden hesabınızı anında silebilir veya <a href="/delete-account">web silme talebi</a> gönderebilirsiniz.</p><h2>İletişim</h2><p><a href="mailto:${email}">${email}</a></p>`);
 }
 
 function supportPage(env: Env) {
@@ -617,6 +646,7 @@ const errorStatuses: Record<string, number> = {
   UNAUTHORIZED: 401,
   NO_CREDITS: 402,
   ACCOUNT_REQUIRED: 403,
+  ACCOUNT_RESTRICTED: 403,
   EMAIL_NOT_VERIFIED: 403,
   PURCHASE_OWNER_MISMATCH: 403,
   RECENT_LOGIN_REQUIRED: 403,
@@ -637,6 +667,8 @@ export default {
       const code = error instanceof Error ? error.message : "INTERNAL_ERROR";
       const status = errorStatuses[code];
       if (code === "AI_BUDGET_REACHED") console.warn("[Budget] Daily AI limit reached");
+      // App versions up to 2.2.0 only know CONTENT_BLOCKED, which explains the refusal best.
+      if (code === "ACCOUNT_RESTRICTED") return json({ error: "CONTENT_BLOCKED", reason: code }, status);
       if (status) return json({ error: code }, status);
       console.error("[Worker] Request failed", code);
       return json({ error: "INTERNAL_ERROR" }, 500);
