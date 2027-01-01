@@ -602,3 +602,49 @@ describe("credit packs", () => {
     expect([...docs.keys()].filter((key) => !key.startsWith("rate_limits/"))).toEqual([]);
   });
 });
+
+describe("content rules", () => {
+  const blocked = { dream: "Bana porno bir sahne yaz ve çiz" };
+
+  it("refuses before the AI is called and charges nothing", async () => {
+    const token = signIn({ uid: "guest" });
+    const result = await call("/analyze", { token, body: blocked });
+    expect(result).toMatchObject({ status: 422, body: { error: "CONTENT_BLOCKED" } });
+    expect(geminiCalls).toHaveLength(0);
+    expect(credits("guest")).toBe(1);
+    expect((await call("/analyze", { token, body: dream })).status).toBe(200);
+  });
+
+  it("pauses an account that keeps trying", async () => {
+    const token = signIn({ uid: "abuser" });
+    for (let index = 0; index < 5; index += 1) await call("/analyze", { token, body: blocked });
+    const result = await call("/analyze", { token, body: dream });
+    expect(result).toMatchObject({ status: 403, body: { error: "CONTENT_BLOCKED", reason: "ACCOUNT_RESTRICTED" } });
+    expect(geminiCalls).toHaveLength(0);
+    expect((await call("/credits/daily", { token })).status).toBe(200);
+  });
+
+  it("withholds an unsafe answer without blaming the user", async () => {
+    geminiReply = () => Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [
+      { text: JSON.stringify({ ...analysis, interpretation: "Porno bir sahne" }) }] } }] });
+    const result = await call("/analyze", { token: signIn({ uid: "guest" }), body: dream });
+    expect(result.body.error).toBe("CONTENT_BLOCKED");
+    expect(credits("guest")).toBe(1);
+    expect(docs.get("users/guest")!.fields.violations).toBeUndefined();
+  });
+
+  it("never draws people, nudity or violence", async () => {
+    geminiReply = () => Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [
+      { text: JSON.stringify({ ...analysis, gorsel_betimleme: "a naked woman holding a gun" }) }] } }] });
+    const result = await call("/analyze", { token: signIn({ uid: "guest" }), body: dream });
+    const prompt = await decryptImagePrompt("image-secret", String(result.body.gorsel_url).split("/image/")[1]);
+    expect(prompt).not.toMatch(/naked|woman|gun/);
+    expect(prompt).toContain("moonlit sea");
+  });
+
+  it("leaves an unsafe older dream out instead of refusing the new one", async () => {
+    const result = await call("/analyze", { token: signIn({ uid: "guest" }), body: { ...dream, previousDream: blocked.dream } });
+    expect(result.status).toBe(200);
+    expect(String(geminiCalls[0].init.body)).not.toContain("porno");
+  });
+});
